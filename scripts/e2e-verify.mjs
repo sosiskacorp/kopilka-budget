@@ -52,6 +52,10 @@ async function run() {
     await page.goto(URL, { waitUntil: 'networkidle' });
     const platform = await page.getAttribute('html', 'data-platform');
     assert.equal(platform, 'windows', 'Desktop should default to Fluent 2 windows platform');
+    assert.ok(
+      await page.getByRole('button', { name: 'Импорт PDF Т-Банка' }).isVisible(),
+      'First-start banner must expose T-Bank PDF import button',
+    );
 
     // Import local-data xlsx if present, else load demo
     const localXlsx = path.resolve('local-data', 'Бюджет_2027_Инвесткопилка.xlsx');
@@ -150,8 +154,12 @@ async function run() {
     await page.getByLabel('Активный год').selectOption('2027');
     await page.waitForTimeout(150);
 
-    // Switch to Dark mode in Settings
+    // Switch to Dark mode in Settings & verify PDF import button
     await page.getByRole('button', { name: 'Настройки' }).click();
+    assert.ok(
+      await page.getByRole('button', { name: 'Импорт выписки Т-Банка (PDF)' }).isVisible(),
+      'Settings must expose T-Bank PDF import button',
+    );
     await page.getByRole('button', { name: 'Тёмная' }).click();
     assert.equal(await page.getAttribute('html', 'data-theme'), 'dark');
 

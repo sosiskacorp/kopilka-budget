@@ -35,6 +35,11 @@ import {
   saveBudgetDocument,
 } from '../core/storage';
 import { exportToWorkbook, importFromWorkbook } from '../core/xlsxInterop';
+import {
+  applyBankStatementImport,
+  type BankImportOptions,
+  type ParsedBankStatement,
+} from '../core/tbankParser';
 import type {
   BudgetDocument,
   CushionGoal,
@@ -258,6 +263,28 @@ export function useBudgetStore(
         } catch (err) {
           showToast(err instanceof Error ? err.message : 'Ошибка чтения JSON');
         }
+      },
+      applyBankImport: async (parsed: ParsedBankStatement, options: BankImportOptions) => {
+        if (!doc) return;
+        const result = applyBankStatementImport(doc, deviceId, parsed, options);
+        const normalized = normalizeDocument(result.doc, deviceId);
+        setDoc(normalized);
+        await saveBudgetDocument(normalized);
+        setLastLocalEditAt(Date.now());
+        const parts: string[] = [];
+        if (result.addedExpenses > 0 || result.addedIncomes > 0) {
+          parts.push(`трат: ${result.addedExpenses}, поступлений: ${result.addedIncomes}`);
+        }
+        if (result.cardBalanceUpdated) {
+          parts.push('баланс карты обновлён');
+        }
+        if (result.planMonthsFilled > 0) {
+          parts.push('заполнен план по Авансу/ЗП');
+        }
+        if (result.skippedDuplicates > 0 && parts.length === 0) {
+          parts.push(`все ${result.skippedDuplicates} операций уже в базе`);
+        }
+        showToast(parts.length > 0 ? `Импорт Т-Банк: ${parts.join(' · ')}` : 'Импорт выполнен');
       },
     }),
     [

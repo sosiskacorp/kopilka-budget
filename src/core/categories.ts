@@ -30,6 +30,9 @@ export const EXPENSE_CATEGORIES: readonly ExpenseCategoryMeta[] = [
       'перекрест', 'перекрёст', 'ярче', 'мария-ра', 'вкусвилл', 'ашан', 'окей', 'дикси',
       'самокат', 'лавка', 'хлеб', 'молок', 'мясо', 'овощ', 'фрукт', 'обед', 'ужин', 'завтрак',
       'столов', 'бизнес-ланч',
+      'pyaterochka', 'mariya-ra', 'yarche', 'lenta', 'monetka', 'magnit', 'bystronom', 'auchan',
+      'okey', 'spar', 'prodsib', 'samokat', 'khladovar', 'grandtorg', 'mir vkusa',
+      'dostavka iz pyaterochk',
     ],
   },
   {
@@ -41,6 +44,7 @@ export const EXPENSE_CATEGORIES: readonly ExpenseCategoryMeta[] = [
       'транспорт', 'метро', 'автобус', 'маршрут', 'трамвай', 'троллейбус', 'проезд', 'тройка',
       'подорожник', 'бензин', 'азс', 'топлив', 'газпром', 'лукойл', 'роснефть', 'парков',
       'мойк', 'шиномон', 'электричк', 'ржд', 'поезд', 'билет',
+      'proezd', 'tpp_metro', 'prigorod', 'ekspress-prigorod', 'gazprom', 'delimobil', 'urent',
     ],
   },
   {
@@ -51,6 +55,7 @@ export const EXPENSE_CATEGORIES: readonly ExpenseCategoryMeta[] = [
     keywords: [
       'связь', 'телефон', 'мобильн', 'интернет', 'вайфай', 'wi-fi', 'мтс', 'билайн', 'мегафон',
       'теле2', 't2', 'тинькофф мобайл', 'т-мобайл', 'йота', 'yota', 'ростелеком', 'тариф', 'сим',
+      'megafon', 'mts', 'mbank.mts', 'mbank.megafon',
     ],
   },
   {
@@ -61,6 +66,7 @@ export const EXPENSE_CATEGORIES: readonly ExpenseCategoryMeta[] = [
     keywords: [
       'аптек', 'лекарств', 'таблет', 'врач', 'клиник', 'больниц', 'стоматолог', 'зуб',
       'анализ', 'здоров', 'витамин', 'очки', 'линз', 'полис', 'терапевт',
+      'apteka', 'semeynay apteka',
     ],
   },
   {
@@ -71,7 +77,7 @@ export const EXPENSE_CATEGORIES: readonly ExpenseCategoryMeta[] = [
     keywords: [
       'дом', 'быт', 'хоз', 'мыло', 'шампун', 'порошок', 'уборк', 'ремонт', 'посуд',
       'ламп', 'батарейк', 'парикмахер', 'стрижк', 'барбер', 'коммунал', 'жкх', 'свет', 'вода',
-      'фикс прайс', 'fix price',
+      'фикс прайс', 'fix price', 'fixprice', 'barbershop', 'klyuchik',
     ],
   },
   {
@@ -94,6 +100,9 @@ export const EXPENSE_CATEGORIES: readonly ExpenseCategoryMeta[] = [
       'шаурм', 'шаверм', 'доставк', 'яндекс еда', 'деливери', 'вкусно и точка', 'kfc', 'rostics',
       'бургер кинг', 'додо', 'старбакс', 'шоколадниц', 'десерт', 'торт', 'морожен', 'снек',
       'чипс', 'газировк', 'кола', 'пиво', 'вино', 'кальян',
+      'burgerrus', 'vkusnoitochka', 'shashlykoff', 'gril-bar', 'grilnica', 'yandex*eda',
+      'yandex*edarit', 'shaurma', 'drinkit', 'mishka bar', 'brazerz bar', 'bristol',
+      'krasnoe&beloe', 'piv torg', 'tabak', 'kamelot-a',
     ],
   },
   {
@@ -106,6 +115,8 @@ export const EXPENSE_CATEGORIES: readonly ExpenseCategoryMeta[] = [
       'ps', 'playstation', 'xbox', 'донат', 'подписк', 'яндекс плюс', 'netflix', 'spotify',
       'вк музык', 'кинопоиск', 'такси', 'яндекс го', 'uber', 'убер', 'боулинг', 'бильярд',
       'караоке', 'аквапарк', 'аттракцион', 'отпуск', 'путешеств',
+      'cinema park', 'kinoteatr', 'yandex.afisha', 'qtickets', 'yandex*go', 'colizeum',
+      'vougame', 'funpay', 'telegram', 'yandex.platform',
     ],
   },
   {
@@ -118,6 +129,7 @@ export const EXPENSE_CATEGORIES: readonly ExpenseCategoryMeta[] = [
       'wildberries', 'озон', 'ozon', 'яндекс маркет', 'алиэкспресс', 'aliexpress', 'ламода',
       'lamoda', 'гаджет', 'наушник', 'чехол', 'техник', 'косметик', 'парфюм', 'духи',
       'украшен', 'часы', 'аксессуар',
+      'avito', 'dns', 'new yorker', '5post', 'dobropost', 'solutions',
     ],
   },
   {
@@ -127,7 +139,7 @@ export const EXPENSE_CATEGORIES: readonly ExpenseCategoryMeta[] = [
     defaultCategory: 'wants',
     keywords: [
       'подарок', 'подарк', 'цветы', 'букет', 'день рожден', 'др', 'праздник', 'открытк',
-      'сюрприз', 'донат друг',
+      'сюрприз', 'донат друг', 'floraopt',
     ],
   },
   {
@@ -145,7 +157,10 @@ export const EXPENSE_CATEGORIES: readonly ExpenseCategoryMeta[] = [
     label: 'Прочие нужды',
     emoji: '🧾',
     defaultCategory: 'needs',
-    keywords: ['налог', 'штраф', 'госуслуг', 'комисси', 'документ', 'нотариус'],
+    keywords: [
+      'налог', 'штраф', 'госуслуг', 'комисси', 'документ', 'нотариус',
+      'npd.nalog.ru', 'комиссия за перевод', 'плата за обслуживание', 'sogaz',
+    ],
   },
   {
     id: 'other_wants',
@@ -164,7 +179,10 @@ export const INCOME_CATEGORIES: readonly IncomeCategoryMeta[] = [
     emoji: '💸',
     defaultTitle: 'Перевод на карту',
     defaultIncludeInBudget: true,
-    keywords: ['перевод', 'скинул', 'прислал', 'долг', 'вернул долг', 'сбп'],
+    keywords: [
+      'перевод', 'скинул', 'прислал', 'долг', 'вернул долг', 'сбп',
+      'система быстрых платежей', 'перевод с договора', 'авито.безопасная сделка',
+    ],
   },
   {
     id: 'cash_deposit',
@@ -173,7 +191,10 @@ export const INCOME_CATEGORIES: readonly IncomeCategoryMeta[] = [
     emoji: '🏧',
     defaultTitle: 'Наличные через банкомат',
     defaultIncludeInBudget: false,
-    keywords: ['банкомат', 'налич', 'внес налич', 'внёс налич', 'пополнен', 'внёс', 'внес'],
+    keywords: [
+      'банкомат', 'налич', 'внес налич', 'внёс налич', 'внесение наличных', 'через банкомат',
+      'пополнение налич',
+    ],
   },
   {
     id: 'advance',
@@ -220,7 +241,10 @@ export const INCOME_CATEGORIES: readonly IncomeCategoryMeta[] = [
     emoji: '↩️',
     defaultTitle: 'Возврат за покупку',
     defaultIncludeInBudget: true,
-    keywords: ['возврат', 'отмена', 'компенсац', 'рефанд', 'refund'],
+    keywords: [
+      'возврат', 'отмена', 'компенсац', 'рефанд', 'refund',
+      'выплата по вашему обращению', 'отмена операции',
+    ],
   },
   {
     id: 'gift',
@@ -266,12 +290,25 @@ export function suggestExpenseClassification(text: string): ExpenseSuggestion | 
   return null;
 }
 
+const INCOME_MATCH_PRIORITY: readonly IncomeKind[] = [
+  'advance',
+  'salary',
+  'cashback',
+  'refund',
+  'cash_deposit',
+  'bonus',
+  'gift',
+  'transfer',
+  'other',
+];
+
 export function suggestIncomeKind(text: string): IncomeKind | null {
   const q = text.trim().toLowerCase();
   if (q.length < 2) return null;
 
-  for (const cat of INCOME_CATEGORIES) {
-    if (cat.keywords.some((kw) => q.includes(kw))) {
+  for (const kind of INCOME_MATCH_PRIORITY) {
+    const cat = INCOME_CATEGORIES.find((c) => c.id === kind);
+    if (cat && cat.keywords.some((kw) => q.includes(kw))) {
       return cat.id;
     }
   }

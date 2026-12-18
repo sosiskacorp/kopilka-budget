@@ -5,6 +5,7 @@ import {
   CheckCircle2,
   Coins,
   CreditCard,
+  FileText,
   Plus,
   ShieldCheck,
   TrendingUp,
@@ -33,6 +34,7 @@ interface OverviewViewProps {
   onSwitchToCurrentYearWeekly: (currentYear: number) => void;
   onLoadDemo: () => void;
   onImportExcelClick: () => void;
+  onImportPdfClick: () => void;
 }
 
 export const OverviewView: React.FC<OverviewViewProps> = ({
@@ -47,6 +49,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
   onSwitchToCurrentYearWeekly,
   onLoadDemo,
   onImportExcelClick,
+  onImportPdfClick,
 }) => {
   const timeline = getYearTimeline(summary.year);
   const activeWeekIdx = resolveDefaultWeekIndex(summary.year, selectedMonthIndex);
@@ -103,11 +106,14 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
           <div>
             <div style={{ fontWeight: 700, fontSize: 15 }}>Быстрый старт</div>
             <div className="muted" style={{ marginTop: 2 }}>
-              Импортируй свою Excel-таблицу (.xlsx), загрузи демо-данные или впиши доход в «План».
+              Импортируй PDF-выписку Т-Банка, Excel-таблицу (.xlsx) или загрузи демо-данные.
             </div>
           </div>
           <div className="row">
-            <button type="button" className="btn btn-primary btn-sm" onClick={onImportExcelClick}>
+            <button type="button" className="btn btn-primary btn-sm" onClick={onImportPdfClick}>
+              <FileText size={14} /> Импорт PDF Т-Банка
+            </button>
+            <button type="button" className="btn btn-secondary btn-sm" onClick={onImportExcelClick}>
               Импорт .xlsx
             </button>
             <button type="button" className="btn btn-secondary btn-sm" onClick={onLoadDemo}>

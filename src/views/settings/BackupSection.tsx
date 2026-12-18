@@ -3,6 +3,7 @@ import {
   Cloud,
   Download,
   FileSpreadsheet,
+  FileText,
   Laptop,
   Smartphone,
   Upload,
@@ -13,6 +14,7 @@ interface BackupSectionProps {
   currentBalance: number;
   onExportExcel: () => void;
   onImportExcelFile: (file: File) => void;
+  onImportPdfClick: () => void;
   onExportJsonBackup: () => void;
   onImportJsonBackup: (file: File) => void;
   onLoadDemo: () => void;
@@ -23,6 +25,7 @@ export const BackupSection: React.FC<BackupSectionProps> = ({
   currentBalance,
   onExportExcel,
   onImportExcelFile,
+  onImportPdfClick,
   onExportJsonBackup,
   onImportJsonBackup,
   onLoadDemo,
@@ -34,9 +37,14 @@ export const BackupSection: React.FC<BackupSectionProps> = ({
   return (
     <>
       <div className="card stack-sm" style={{ gap: 12 }}>
-        <div style={{ fontWeight: 700, fontSize: 15 }}>Excel (.xlsx) и резервные копии</div>
+        <div style={{ fontWeight: 700, fontSize: 15 }}>
+          Импорт выписки Т-Банка, Excel (.xlsx) и резервные копии
+        </div>
         <div className="row">
-          <button type="button" className="btn btn-primary" onClick={onExportExcel}>
+          <button type="button" className="btn btn-primary" onClick={onImportPdfClick}>
+            <FileText size={15} /> Импорт выписки Т-Банка (PDF)
+          </button>
+          <button type="button" className="btn btn-secondary" onClick={onExportExcel}>
             <FileSpreadsheet size={15} /> Экспорт в Excel (.xlsx)
           </button>
           <button

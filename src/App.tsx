@@ -5,9 +5,12 @@ import { ActualBalanceModal } from './components/modals/ActualBalanceModal';
 import { AddTransactionModal } from './components/modals/AddTransactionModal';
 import type { TransactionMode } from './components/modals/AddTransactionModal';
 import { CardBalanceModal } from './components/modals/CardBalanceModal';
+import { BankStatementImportModal } from './components/modals/BankStatementImportModal';
 import { PairingQrModal } from './components/modals/PairingQrModal';
 import { getYearTimeline, resolveDefaultMonthIndex } from './core/budgetEngine';
+import { extractPdfPagesText } from './core/pdfTextExtractor';
 import { encodePairingUrl } from './core/syncAdapters';
+import { parseTbankStatementText, type ParsedBankStatement } from './core/tbankParser';
 import type { WeekIndex } from './core/types';
 import { useBudgetStore } from './hooks/useBudgetStore';
 import { usePlatformTheme } from './hooks/usePlatformTheme';
@@ -28,12 +31,36 @@ export const App: React.FC = () => {
   const [cardModalOpen, setCardModalOpen] = useState(false);
   const [actualModalOpen, setActualModalOpen] = useState(false);
   const [qrModalOpen, setQrModalOpen] = useState(false);
+  const [pdfModalOpen, setPdfModalOpen] = useState(false);
+  const [pdfFileName, setPdfFileName] = useState<string | null>(null);
+  const [pdfParsing, setPdfParsing] = useState(false);
+  const [pdfError, setPdfError] = useState<string | null>(null);
+  const [parsedStatement, setParsedStatement] = useState<ParsedBankStatement | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const quickExcelRef = useRef<HTMLInputElement>(null);
+  const pdfInputRef = useRef<HTMLInputElement>(null);
 
   const showToast = useCallback((msg: string) => {
     setToast(msg);
     setTimeout(() => setToast((prev) => (prev === msg ? null : prev)), 3200);
+  }, []);
+
+  const handlePickPdfFile = useCallback(async (file: File) => {
+    setPdfFileName(file.name);
+    setPdfError(null);
+    setParsedStatement(null);
+    setPdfParsing(true);
+    setPdfModalOpen(true);
+    try {
+      const buffer = await file.arrayBuffer();
+      const pages = await extractPdfPagesText(buffer);
+      const parsed = parseTbankStatementText(pages);
+      setParsedStatement(parsed);
+    } catch (err) {
+      setPdfError(err instanceof Error ? err.message : 'Не удалось прочитать PDF-файл');
+    } finally {
+      setPdfParsing(false);
+    }
   }, []);
 
   const { prefs, updatePrefs, resolvedPlatform, isOnline } = usePlatformTheme();
@@ -94,6 +121,17 @@ export const App: React.FC = () => {
           e.target.value = '';
         }}
       />
+      <input
+        ref={pdfInputRef}
+        type="file"
+        accept=".pdf,application/pdf"
+        style={{ display: 'none' }}
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          if (f) void handlePickPdfFile(f);
+          e.target.value = '';
+        }}
+      />
 
       <AppShell
         platform={resolvedPlatform}
@@ -130,6 +168,7 @@ export const App: React.FC = () => {
             }}
             onLoadDemo={actions.loadDemo}
             onImportExcelClick={() => quickExcelRef.current?.click()}
+            onImportPdfClick={() => pdfInputRef.current?.click()}
           />
         )}
         {activeTab === 'weekly' && (
@@ -175,6 +214,7 @@ export const App: React.FC = () => {
             onOpenPairingQr={() => setQrModalOpen(true)}
             onExportExcel={actions.exportExcel}
             onImportExcelFile={actions.importExcelFile}
+            onImportPdfClick={() => pdfInputRef.current?.click()}
             onExportJsonBackup={actions.exportJsonBackup}
             onImportJsonBackup={actions.importJsonBackup}
             onLoadDemo={actions.loadDemo}
@@ -221,6 +261,21 @@ export const App: React.FC = () => {
         open={qrModalOpen}
         onClose={() => setQrModalOpen(false)}
         pairingUrl={encodePairingUrl(window.location.href, syncConfig)}
+      />
+
+      <BankStatementImportModal
+        open={pdfModalOpen}
+        fileName={pdfFileName}
+        isParsing={pdfParsing}
+        error={pdfError}
+        parsed={parsedStatement}
+        doc={doc}
+        isEmptyPlan={summary.totalIncome === 0 && summary.filledMonthsCount === 0}
+        onClose={() => setPdfModalOpen(false)}
+        onConfirm={(parsed, options) => {
+          void actions.applyBankImport(parsed, options);
+          setPdfModalOpen(false);
+        }}
       />
 
       {toast && (

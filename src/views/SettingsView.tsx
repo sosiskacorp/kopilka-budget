@@ -29,6 +29,7 @@ interface SettingsViewProps {
   onOpenPairingQr: () => void;
   onExportExcel: () => void;
   onImportExcelFile: (file: File) => void;
+  onImportPdfClick: () => void;
   onExportJsonBackup: () => void;
   onImportJsonBackup: (file: File) => void;
   onLoadDemo: () => void;
@@ -71,6 +72,7 @@ export const SettingsView: React.FC<SettingsViewProps> = (props) => (
       currentBalance={props.summary.currentBalance}
       onExportExcel={props.onExportExcel}
       onImportExcelFile={props.onImportExcelFile}
+      onImportPdfClick={props.onImportPdfClick}
       onExportJsonBackup={props.onExportJsonBackup}
       onImportJsonBackup={props.onImportJsonBackup}
       onLoadDemo={props.onLoadDemo}
