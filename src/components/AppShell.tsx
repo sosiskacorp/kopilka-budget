@@ -1,7 +1,9 @@
 import React from 'react';
 import {
+  ArrowDownLeft,
   CalendarRange,
   Check,
+  CreditCard,
   FileSpreadsheet,
   LayoutDashboard,
   Plus,
@@ -104,8 +106,9 @@ interface AppShellProps {
   lastSyncedAt?: number;
   onSyncNow: () => void;
   onExportExcel: () => void;
+  onOpenCardBalance: () => void;
   onOpenActualBalance: () => void;
-  onOpenAddExpense: () => void;
+  onOpenAddTransaction: (mode: 'expense' | 'income') => void;
   children: React.ReactNode;
 }
 
@@ -136,13 +139,22 @@ export const AppShell: React.FC<AppShellProps> = (props) => {
               )}
               {syncPill}
             </div>
-            <button
-              type="button"
-              className="btn btn-primary btn-sm"
-              onClick={props.onOpenAddExpense}
-            >
-              <Plus size={14} /> Трата
-            </button>
+            <div className="row" style={{ gap: 6 }}>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={() => props.onOpenAddTransaction('income')}
+              >
+                <ArrowDownLeft size={14} /> Доход
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                onClick={() => props.onOpenAddTransaction('expense')}
+              >
+                <Plus size={14} /> Трата
+              </button>
+            </div>
           </div>
           <h1 className="ios-large-title">{TAB_TITLES[props.activeTab]}</h1>
         </header>
@@ -257,12 +269,30 @@ export const AppShell: React.FC<AppShellProps> = (props) => {
             <button
               type="button"
               className="btn btn-secondary btn-sm"
+              onClick={props.onOpenCardBalance}
+            >
+              <CreditCard size={14} /> Карта
+            </button>
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
               onClick={props.onOpenActualBalance}
             >
-              <Wallet size={14} /> Остаток копилки
+              <Wallet size={14} /> Копилка
             </button>
-            <button type="button" className="btn btn-primary btn-sm" onClick={props.onOpenAddExpense}>
-              <Plus size={14} /> Записать трату
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={() => props.onOpenAddTransaction('income')}
+            >
+              <ArrowDownLeft size={14} /> Доход
+            </button>
+            <button
+              type="button"
+              className="btn btn-primary btn-sm"
+              onClick={() => props.onOpenAddTransaction('expense')}
+            >
+              <Plus size={14} /> Трата
             </button>
           </div>
         </header>

@@ -1,4 +1,4 @@
-import { createTemplateDocument } from './factories';
+import { createTemplateDocument, normalizeDocument } from './factories';
 import type { BudgetDocument, SyncConfig, UiPreferences } from './types';
 
 export interface KeyValueStore {
@@ -85,7 +85,7 @@ export async function loadBudgetDocument(
   store: KeyValueStore = browserKvStore,
 ): Promise<BudgetDocument> {
   const existing = await store.get<BudgetDocument>(KEY_DOC);
-  if (existing && existing.schemaVersion === 1) return existing;
+  if (existing && existing.schemaVersion === 1) return normalizeDocument(existing, deviceId);
   const fresh = createTemplateDocument(deviceId, 2027);
   await store.set(KEY_DOC, fresh);
   return fresh;

@@ -1,9 +1,9 @@
 import * as XLSX from 'xlsx';
 import {
   MONTH_NAMES_RU,
-  WEEK_LABELS_RU,
   computeWeeklyMonth,
   computeYearSummary,
+  getMonthWeekRanges,
 } from './budgetEngine';
 import {
   createEmptyMonth,
@@ -192,7 +192,7 @@ export function exportToWorkbook(
 
   setSheetCell(ws, 'A10', `4. ПОМЕСЯЧНЫЙ ПЛАН И ФАКТ НА ${year} ГОД`);
   const headers = [
-    'Месяц', 'Аванс, ₽', 'Зарплата, ₽', 'Доп. доход, ₽', 'Итого доход, ₽',
+    'Месяц', 'Аванс (30-е), ₽', 'Зарплата (15-е след.), ₽', 'Доп. доход, ₽', 'Итого доход, ₽',
     'Нужды — План, ₽', 'Желания — План, ₽', 'Копилка — План, ₽',
     'Отложить с аванса, ₽', 'Отложить с ЗП, ₽', 'Прогноз остатка копилки, ₽',
     'Факт остатка Инвесткопилки, ₽', 'Прирост за мес., ₽', 'Разница Факт vs План, ₽',
@@ -275,7 +275,14 @@ export function exportToWorkbook(
   ];
   XLSX.utils.book_append_sheet(wb, ws, sheetName);
 
-  const weekly = computeWeeklyMonth(plan, summary.months[weekMonthIndex], doc.expenses, weekMonthIndex);
+  const weekly = computeWeeklyMonth(
+    plan,
+    summary.months[weekMonthIndex],
+    doc.expenses,
+    weekMonthIndex,
+    doc.incomes ?? {},
+  );
+  const weekRanges = getMonthWeekRanges(year, weekMonthIndex);
   const ws2: XLSX.WorkSheet = {};
   setSheetCell(ws2, 'A1', `НЕДЕЛЬНЫЙ КОНТРОЛЬ ТРАТ (${MONTH_NAMES_RU[weekMonthIndex].toUpperCase()} ${year})`);
   setSheetCell(
@@ -294,7 +301,7 @@ export function exportToWorkbook(
   const monthRow = 12 + weekMonthIndex;
   weekly.weeks.forEach((w, idx) => {
     const r = 5 + idx;
-    setSheetCell(ws2, `A${r}`, WEEK_LABELS_RU[idx]);
+    setSheetCell(ws2, `A${r}`, weekRanges[idx].label);
     setSheetCell(ws2, `B${r}`, w.needsLimit, { f: `'${sheetName}'!F${monthRow}/4`, z: '#,##0' });
     setSheetCell(ws2, `C${r}`, w.actualNeeds, { z: '#,##0' });
     setSheetCell(ws2, `D${r}`, w.wantsLimit, { f: `'${sheetName}'!G${monthRow}/4`, z: '#,##0' });

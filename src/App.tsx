@@ -2,7 +2,9 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AppShell } from './components/AppShell';
 import type { TabId } from './components/AppShell';
 import { ActualBalanceModal } from './components/modals/ActualBalanceModal';
-import { AddExpenseModal } from './components/modals/AddExpenseModal';
+import { AddTransactionModal } from './components/modals/AddTransactionModal';
+import type { TransactionMode } from './components/modals/AddTransactionModal';
+import { CardBalanceModal } from './components/modals/CardBalanceModal';
 import { PairingQrModal } from './components/modals/PairingQrModal';
 import { getYearTimeline, resolveDefaultMonthIndex } from './core/budgetEngine';
 import { encodePairingUrl } from './core/syncAdapters';
@@ -20,8 +22,10 @@ export const App: React.FC = () => {
   const [selectedMonthIndex, setSelectedMonthIndex] = useState<number>(() =>
     resolveDefaultMonthIndex(2027),
   );
-  const [expenseModalOpen, setExpenseModalOpen] = useState(false);
-  const [expenseModalWeek, setExpenseModalWeek] = useState<WeekIndex | undefined>(undefined);
+  const [txModalOpen, setTxModalOpen] = useState(false);
+  const [txModalMode, setTxModalMode] = useState<TransactionMode>('expense');
+  const [txModalWeek, setTxModalWeek] = useState<WeekIndex | undefined>(undefined);
+  const [cardModalOpen, setCardModalOpen] = useState(false);
   const [actualModalOpen, setActualModalOpen] = useState(false);
   const [qrModalOpen, setQrModalOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
@@ -39,6 +43,7 @@ export const App: React.FC = () => {
     availableYears,
     summary,
     weekly,
+    cardSummary,
     lastLocalEditAt,
     replaceDocFromRemote,
     actions,
@@ -59,7 +64,7 @@ export const App: React.FC = () => {
     syncNow,
   } = useSync(doc, isOnline, lastLocalEditAt, replaceDocFromRemote, showToast);
 
-  if (!doc || !summary || !weekly) {
+  if (!doc || !summary || !weekly || !cardSummary) {
     return (
       <div style={{ padding: 32, textAlign: 'center', color: 'var(--text-secondary)' }}>
         Загрузка Копилки...
@@ -67,14 +72,14 @@ export const App: React.FC = () => {
     );
   }
 
-  const openAddExpense = (week?: WeekIndex) => {
-    setExpenseModalWeek(week);
-    setExpenseModalOpen(true);
+  const openTransaction = (mode: TransactionMode, week?: WeekIndex) => {
+    setTxModalMode(mode);
+    setTxModalWeek(week);
+    setTxModalOpen(true);
   };
 
   const timeline = getYearTimeline(activeYear);
-  const defaultActualMonthIndex =
-    timeline.phase === 'before' ? -1 : selectedMonthIndex;
+  const defaultActualMonthIndex = timeline.phase === 'before' ? -1 : selectedMonthIndex;
 
   return (
     <>
@@ -105,16 +110,19 @@ export const App: React.FC = () => {
         lastSyncedAt={syncConfig.lastSyncedAt}
         onSyncNow={() => void syncNow()}
         onExportExcel={actions.exportExcel}
+        onOpenCardBalance={() => setCardModalOpen(true)}
         onOpenActualBalance={() => setActualModalOpen(true)}
-        onOpenAddExpense={() => openAddExpense(undefined)}
+        onOpenAddTransaction={(mode) => openTransaction(mode)}
       >
         {activeTab === 'overview' && (
           <OverviewView
             summary={summary}
             weekly={weekly}
+            cardSummary={cardSummary}
             selectedMonthIndex={selectedMonthIndex}
             onSelectMonth={setSelectedMonthIndex}
-            onOpenAddExpense={openAddExpense}
+            onOpenAddTransaction={openTransaction}
+            onOpenCardBalance={() => setCardModalOpen(true)}
             onOpenActualBalance={() => setActualModalOpen(true)}
             onSwitchToCurrentYearWeekly={(curYear) => {
               actions.openCalendarYear(curYear);
@@ -130,8 +138,9 @@ export const App: React.FC = () => {
             weekly={weekly}
             selectedMonthIndex={selectedMonthIndex}
             onSelectMonth={setSelectedMonthIndex}
-            onOpenAddExpense={(w) => openAddExpense(w)}
+            onOpenAddTransaction={(mode, w) => openTransaction(mode, w)}
             onDeleteExpense={actions.deleteExpense}
+            onDeleteIncome={actions.deleteIncome}
             onUpdateWeekManual={actions.updateWeekManual}
           />
         )}
@@ -174,13 +183,22 @@ export const App: React.FC = () => {
         )}
       </AppShell>
 
-      <AddExpenseModal
-        open={expenseModalOpen}
-        onClose={() => setExpenseModalOpen(false)}
+      <AddTransactionModal
+        open={txModalOpen}
+        onClose={() => setTxModalOpen(false)}
+        initialMode={txModalMode}
         activeYear={activeYear}
         defaultMonthIndex={selectedMonthIndex}
-        defaultWeekIndex={expenseModalWeek}
-        onAdd={actions.addExpense}
+        defaultWeekIndex={txModalWeek}
+        onAddExpense={actions.addExpense}
+        onAddIncome={actions.addIncome}
+      />
+
+      <CardBalanceModal
+        open={cardModalOpen}
+        onClose={() => setCardModalOpen(false)}
+        cardSummary={cardSummary}
+        onSave={actions.setCardBalance}
       />
 
       <ActualBalanceModal

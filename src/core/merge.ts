@@ -1,8 +1,10 @@
-import { createEmptyMonth, createEmptyWeek } from './factories';
+import { createEmptyMonth, createEmptyWeek, normalizeDocument } from './factories';
 import type {
   BudgetDocument,
+  CardBalanceAnchor,
   CushionGoal,
   ExpenseEntry,
+  IncomeEntry,
   MonthInputs,
   Timestamped,
   WeekIndex,
@@ -86,7 +88,10 @@ function mergeRecord<T extends { updatedAt: number; deviceId: string }>(
   return result;
 }
 
-export function mergeDocuments(local: BudgetDocument, remote: BudgetDocument): BudgetDocument {
+export function mergeDocuments(localRaw: BudgetDocument, remoteRaw: BudgetDocument): BudgetDocument {
+  const local = normalizeDocument(localRaw, localRaw.activeYear.deviceId);
+  const remote = normalizeDocument(remoteRaw, remoteRaw.activeYear.deviceId);
+
   const years: Record<string, YearPlan> = { ...local.years };
   for (const [yearKey, remotePlan] of Object.entries(remote.years)) {
     const localPlan = years[yearKey];
@@ -99,5 +104,10 @@ export function mergeDocuments(local: BudgetDocument, remote: BudgetDocument): B
     cushions: mergeRecord<CushionGoal>(local.cushions, remote.cushions),
     years,
     expenses: mergeRecord<ExpenseEntry>(local.expenses, remote.expenses),
+    incomes: mergeRecord<IncomeEntry>(local.incomes ?? {}, remote.incomes ?? {}),
+    cardBalance: pickNewer<CardBalanceAnchor | null>(
+      local.cardBalance!,
+      remote.cardBalance!,
+    ),
   };
 }

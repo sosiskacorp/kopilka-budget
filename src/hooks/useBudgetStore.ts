@@ -1,20 +1,32 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { computeWeeklyMonth, computeYearSummary } from '../core/budgetEngine';
+import {
+  computeCardSummary,
+  computeWeeklyMonth,
+  computeYearSummary,
+} from '../core/budgetEngine';
 import {
   addExpense,
+  addIncome,
   addNextYear,
   deleteCushion,
   deleteExpense,
+  deleteIncome,
   ensureYear,
   saveCushion,
   setActiveYear,
+  setCardBalance,
   setYearShares,
   updateMonth,
   updateStartingBalance,
   updateWeekManual,
 } from '../core/documentActions';
 import type { MonthPatch, WeekManualPatch } from '../core/documentActions';
-import { createDemoDocument, createTemplateDocument, createYearPlan } from '../core/factories';
+import {
+  createDemoDocument,
+  createTemplateDocument,
+  createYearPlan,
+  normalizeDocument,
+} from '../core/factories';
 import { downloadBlob } from '../core/fileUtils';
 import { mergeDocuments } from '../core/merge';
 import {
@@ -27,6 +39,7 @@ import type {
   BudgetDocument,
   CushionGoal,
   ExpenseCategory,
+  IncomeKind,
   WeekIndex,
 } from '../core/types';
 
@@ -63,10 +76,14 @@ export function useBudgetStore(
     setLastLocalEditAt(Date.now());
   }, []);
 
-  const replaceDocFromRemote = useCallback((remoteMerged: BudgetDocument) => {
-    setDoc(remoteMerged);
-    void saveBudgetDocument(remoteMerged);
-  }, []);
+  const replaceDocFromRemote = useCallback(
+    (remoteMerged: BudgetDocument) => {
+      const normalized = normalizeDocument(remoteMerged, deviceId);
+      setDoc(normalized);
+      void saveBudgetDocument(normalized);
+    },
+    [deviceId],
+  );
 
   const activeYear = doc ? doc.activeYear.value : 2027;
   const activePlan = useMemo(() => {
@@ -80,14 +97,19 @@ export function useBudgetStore(
 
   const summary = useMemo(() => {
     if (!doc || !activePlan) return null;
-    return computeYearSummary(activePlan, doc.cushions);
+    return computeYearSummary(activePlan, doc.cushions, doc.incomes ?? {});
   }, [doc, activePlan]);
 
   const weekly = useMemo(() => {
     if (!doc || !activePlan || !summary) return null;
     const m = summary.months[selectedMonthIndex] ?? summary.months[0];
-    return computeWeeklyMonth(activePlan, m, doc.expenses, selectedMonthIndex);
+    return computeWeeklyMonth(activePlan, m, doc.expenses, selectedMonthIndex, doc.incomes ?? {});
   }, [doc, activePlan, summary, selectedMonthIndex]);
+
+  const cardSummary = useMemo(() => {
+    if (!doc || !weekly) return null;
+    return computeCardSummary(doc, weekly);
+  }, [doc, weekly]);
 
   const availableYears = useMemo(
     () => (doc ? Object.keys(doc.years).map(Number).sort((a, b) => a - b) : [2027]),
@@ -97,17 +119,50 @@ export function useBudgetStore(
   const actions = useMemo(
     () => ({
       addExpense: (payload: {
+        year?: number;
         monthIndex: number;
         weekIndex: WeekIndex;
         category: ExpenseCategory;
         amount: number;
         title: string;
+        date?: string;
       }) => {
-        mutateDoc((prev) => addExpense(prev, deviceId, { ...payload, year: activeYear }));
+        const targetYear = payload.year ?? activeYear;
+        mutateDoc((prev) => {
+          const ensured = prev.years[String(targetYear)]
+            ? prev
+            : ensureYear(prev, deviceId, targetYear).doc;
+          return addExpense(ensured, deviceId, { ...payload, year: targetYear });
+        });
         onSelectMonth(payload.monthIndex);
         showToast('Трата сохранена');
       },
       deleteExpense: (id: string) => mutateDoc((prev) => deleteExpense(prev, deviceId, id)),
+      addIncome: (payload: {
+        year?: number;
+        monthIndex: number;
+        weekIndex: WeekIndex;
+        kind: IncomeKind;
+        amount: number;
+        title: string;
+        date?: string;
+        includeInBudget: boolean;
+      }) => {
+        const targetYear = payload.year ?? activeYear;
+        mutateDoc((prev) => {
+          const ensured = prev.years[String(targetYear)]
+            ? prev
+            : ensureYear(prev, deviceId, targetYear).doc;
+          return addIncome(ensured, deviceId, { ...payload, year: targetYear });
+        });
+        onSelectMonth(payload.monthIndex);
+        showToast('Поступление сохранено');
+      },
+      deleteIncome: (id: string) => mutateDoc((prev) => deleteIncome(prev, deviceId, id)),
+      setCardBalance: (balance: number) => {
+        mutateDoc((prev) => setCardBalance(prev, deviceId, balance));
+        showToast('Баланс карты обновлён');
+      },
       updateMonth: (monthIndex: number, patch: MonthPatch) =>
         mutateDoc((prev) => updateMonth(prev, deviceId, activeYear, monthIndex, patch)),
       updateWeekManual: (monthIndex: number, weekIndex: WeekIndex, patch: WeekManualPatch) =>
@@ -166,8 +221,9 @@ export function useBudgetStore(
             doc,
             selectedMonthIndex,
           );
-          setDoc(importedDoc);
-          await saveBudgetDocument(importedDoc);
+          const normalized = normalizeDocument(importedDoc, deviceId);
+          setDoc(normalized);
+          await saveBudgetDocument(normalized);
           setLastLocalEditAt(Date.now());
           showToast(`Импортирован план из Excel (${importedYear} г.)`);
         } catch (err) {
@@ -190,7 +246,7 @@ export function useBudgetStore(
           if (parsed.schemaVersion !== 1 || !parsed.years) {
             throw new Error('Некорректный JSON-файл Копилки');
           }
-          const merged = mergeDocuments(doc, parsed);
+          const merged = mergeDocuments(doc, normalizeDocument(parsed, deviceId));
           setDoc(merged);
           await saveBudgetDocument(merged);
           setLastLocalEditAt(Date.now());
@@ -218,6 +274,7 @@ export function useBudgetStore(
     availableYears,
     summary,
     weekly,
+    cardSummary,
     lastLocalEditAt,
     replaceDocFromRemote,
     actions,

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  computeCardSummary,
   computeWeeklyMonth,
   computeYearSummary,
   getCurrentWeekIndex,
@@ -7,7 +8,8 @@ import {
   resolveDefaultMonthIndex,
   resolveDefaultWeekIndex,
 } from '../budgetEngine';
-import { createYearPlan, ts } from '../factories';
+import { addExpense, addIncome, setCardBalance } from '../documentActions';
+import { createTemplateDocument, createYearPlan, ts } from '../factories';
 import type { CushionGoal, ExpenseEntry } from '../types';
 
 function makeCushions(): Record<string, CushionGoal> {
@@ -168,5 +170,77 @@ describe('budgetEngine', () => {
     const jan5_2028 = new Date(2028, 0, 5);
     expect(resolveDefaultMonthIndex(2027, jan5_2028)).toBe(11);
     expect(getYearTimeline(2027, jan5_2028).phase).toBe('after');
+  });
+
+  it('tracks card balance without double-counting pre-calibration transactions and includes transfer incomes in budget', () => {
+    let doc = createTemplateDocument('d1', 2027);
+    doc.years['2027'] = createYearPlan(2027, 'd1', {
+      defaultAdvance: 20000,
+      defaultSalary: 40000,
+      updatedAt: 100,
+    });
+
+    // Expense logged BEFORE card balance calibration (t=500)
+    doc = addExpense(
+      doc,
+      'd1',
+      { year: 2027, monthIndex: 0, weekIndex: 0, category: 'needs', amount: 2000, title: 'До сверки' },
+      500,
+    );
+    // Calibrate real card balance = 20000 at t=1000
+    doc = setCardBalance(doc, 'd1', 20000, 1000);
+
+    // Log transfer income (+5000, included in budget) at t=1500
+    doc = addIncome(
+      doc,
+      'd1',
+      {
+        year: 2027,
+        monthIndex: 0,
+        weekIndex: 0,
+        kind: 'transfer',
+        amount: 5000,
+        title: 'Перевод от друга',
+        includeInBudget: true,
+      },
+      1500,
+    );
+    // Log ATM cash deposit (+3000, NOT inflating 50/30/20 budget) at t=1600
+    doc = addIncome(
+      doc,
+      'd1',
+      {
+        year: 2027,
+        monthIndex: 0,
+        weekIndex: 0,
+        kind: 'cash_deposit',
+        amount: 3000,
+        title: 'Наличка',
+        includeInBudget: false,
+      },
+      1600,
+    );
+    // Log expense after calibration (-1500) at t=1700
+    doc = addExpense(
+      doc,
+      'd1',
+      { year: 2027, monthIndex: 0, weekIndex: 0, category: 'wants', amount: 1500, title: 'Кафе' },
+      1700,
+    );
+
+    const summary = computeYearSummary(doc.years['2027'], doc.cushions, doc.incomes);
+    // Planned 60000 + transfer 5000 = 65000 (ATM 3000 does not inflate monthly plan)
+    expect(summary.months[0].totalIncome).toBe(65000);
+    expect(summary.months[0].loggedExtraIncome).toBe(5000);
+
+    const weekly = computeWeeklyMonth(doc.years['2027'], summary.months[0], doc.expenses, 0, doc.incomes);
+    const card = computeCardSummary(doc, weekly, new Date(2026, 11, 18));
+
+    // 20000 + 5000 + 3000 - 1500 = 26500 (pre-calibration 2000 expense is NOT subtracted again)
+    expect(card.estimatedBalance).toBe(26500);
+    expect(card.incomesSinceAnchor).toBe(8000);
+    expect(card.expensesSinceAnchor).toBe(1500);
+    expect(card.nextPayday.kind).toBe('advance');
+    expect(card.nextPayday.dateLabel).toBe('30 дек.');
   });
 });

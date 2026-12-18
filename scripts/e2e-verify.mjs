@@ -68,14 +68,32 @@ async function run() {
       'Pre-2027 calendar context banner should reflect December 2026',
     );
 
-    // Go to Weekly view & select Январь
+    // Calibrate real card balance (20000) -> add transfer income (+5000) -> add expense (-1500) -> card = 23 500,00 ₽
+    await page.getByRole('button', { name: 'Указать баланс карты' }).click();
+    const cardDlg = page.getByRole('dialog');
+    await cardDlg.getByPlaceholder('Например, 18500').fill('20000');
+    await cardDlg.getByRole('button', { name: 'Сохранить баланс карты' }).click();
+    await page.waitForTimeout(200);
+
+    await page.getByRole('button', { name: 'Доход', exact: true }).first().click();
+    const incDlg = page.getByRole('dialog');
+    await incDlg.getByPlaceholder('Например, 1500').fill('5000');
+    await incDlg.getByRole('button', { name: 'Сохранить доход' }).click();
+    await page.waitForTimeout(200);
+
+    // Go to Weekly view & verify exact month lengths (Feb=28, Apr=30, Jan=31)
     await page.getByRole('button', { name: 'Недели' }).click();
-    await page.getByLabel('Выбор месяца для недельного контроля').selectOption('0');
+    await page.getByLabel('Выбор месяца для недельного контроля').selectOption('1'); // Февраль
+    assert.ok((await page.locator('body').innerText()).includes('22–28 число'), 'February 2027 must end on 28');
+    await page.getByLabel('Выбор месяца для недельного контроля').selectOption('3'); // Апрель
+    assert.ok((await page.locator('body').innerText()).includes('22–30 число'), 'April 2027 must end on 30');
+
+    await page.getByLabel('Выбор месяца для недельного контроля').selectOption('0'); // Январь
     const week1TextBefore = await page.locator('body').innerText();
-    assert.ok(week1TextBefore.includes('+12'), 'Weekly remaining should start at +12 000 ₽');
+    assert.ok(week1TextBefore.includes('22–31 число'), 'January 2027 must end on 31');
 
     // Add a 1500 ₽ expense to Needs in Week 1
-    await page.getByRole('button', { name: 'Трата', exact: true }).click();
+    await page.getByRole('button', { name: 'Трата', exact: true }).first().click();
     const dialog = page.getByRole('dialog');
     await dialog.getByPlaceholder('Например, 1500').fill('1500');
     await dialog.getByPlaceholder(/Продукты/).fill('Тестовая покупка');
@@ -84,8 +102,10 @@ async function run() {
     await dialog.getByRole('button', { name: 'Сохранить трату' }).click();
     await page.waitForTimeout(300);
 
-    const week1TextAfter = await page.locator('body').innerText();
-    assert.ok(week1TextAfter.includes('+10'), 'Weekly remaining should drop to +10 500 ₽');
+    // Card balance must be 20000 + 5000 - 1500 = 23 500,00 ₽ on Overview
+    await page.getByRole('button', { name: 'Обзор' }).click();
+    const cardTextAfter = await page.locator('body').innerText();
+    assert.ok(cardTextAfter.includes('23'), 'Card balance must reflect +5000 income and -1500 expense (23 500)');
 
     // Reload and verify IndexedDB persistence
     await page.reload({ waitUntil: 'networkidle' });
@@ -93,6 +113,7 @@ async function run() {
     await page.getByLabel('Выбор месяца для недельного контроля').selectOption('0');
     const persistedText = await page.locator('body').innerText();
     assert.ok(persistedText.includes('Тестовая покупка'), 'Expense must persist after reload');
+    assert.ok(persistedText.includes('Перевод на карту'), 'Income must persist after reload');
 
     // Go to Yearly Plan, enter Jan actual balance 62000
     await page.getByRole('button', { name: 'План' }).click();

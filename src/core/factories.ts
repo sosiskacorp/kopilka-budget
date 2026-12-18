@@ -1,5 +1,6 @@
 import type {
   BudgetDocument,
+  CardBalanceAnchor,
   CushionGoal,
   MonthInputs,
   Timestamped,
@@ -7,6 +8,15 @@ import type {
   WeekManualInputs,
   YearPlan,
 } from './types';
+
+export function normalizeDocument(raw: BudgetDocument, deviceId: string): BudgetDocument {
+  return {
+    ...raw,
+    schemaVersion: 1,
+    incomes: raw.incomes ?? {},
+    cardBalance: raw.cardBalance ?? ts<CardBalanceAnchor | null>(null, deviceId, 0),
+  };
+}
 
 export function ts<T>(value: T, deviceId: string, updatedAt = Date.now()): Timestamped<T> {
   return { value, updatedAt, deviceId };
@@ -124,6 +134,8 @@ export function createTemplateDocument(deviceId: string, year = 2027): BudgetDoc
       }),
     },
     expenses: {},
+    incomes: {},
+    cardBalance: ts<CardBalanceAnchor | null>(null, deviceId, 0),
   };
 }
 
@@ -202,5 +214,7 @@ export function createDemoDocument(deviceId: string, year = 2027): BudgetDocumen
         deviceId,
       },
     },
+    incomes: {},
+    cardBalance: ts<CardBalanceAnchor | null>(null, deviceId, 0),
   };
 }

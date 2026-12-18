@@ -106,8 +106,8 @@ export const YearlyPlanView: React.FC<YearlyPlanViewProps> = ({
               <thead>
                 <tr>
                   <th>Месяц</th>
-                  <th>Аванс, ₽</th>
-                  <th>Зарплата, ₽</th>
+                  <th>Аванс (30-е), ₽</th>
+                  <th>Зарплата (15-е след.), ₽</th>
                   <th>Доп. доход, ₽</th>
                   <th>Итого доход</th>
                   <th>Нужды ({Math.round(summary.needsShare * 100)}%)</th>
@@ -156,17 +156,24 @@ export const YearlyPlanView: React.FC<YearlyPlanViewProps> = ({
                       />
                     </td>
                     <td className="cell-input">
-                      <input
-                        aria-label={`${m.label} Доп доход`}
-                        className="cell-editor"
-                        type="number"
-                        value={m.extra}
-                        onChange={(e) =>
-                          onUpdateMonth(m.monthIndex, {
-                            extra: parsePositiveNumber(e.target.value),
-                          })
-                        }
-                      />
+                      <div className="row" style={{ flexWrap: 'nowrap', gap: 4 }}>
+                        <input
+                          aria-label={`${m.label} Доп доход`}
+                          className="cell-editor"
+                          type="number"
+                          value={m.extra}
+                          onChange={(e) =>
+                            onUpdateMonth(m.monthIndex, {
+                              extra: parsePositiveNumber(e.target.value),
+                            })
+                          }
+                        />
+                        {m.loggedExtraIncome > 0 && (
+                          <span className="pill pill-success num" title="Из журнала поступлений">
+                            +{formatNum(m.loggedExtraIncome)}
+                          </span>
+                        )}
+                      </div>
                     </td>
                     <td className="num">
                       <strong>{formatNum(m.totalIncome)}</strong>

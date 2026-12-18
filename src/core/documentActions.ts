@@ -1,9 +1,12 @@
 import { createEmptyMonth, createEmptyWeek, createYearPlan, ts } from './factories';
 import type {
   BudgetDocument,
+  CardBalanceAnchor,
   CushionGoal,
   ExpenseCategory,
   ExpenseEntry,
+  IncomeEntry,
+  IncomeKind,
   WeekIndex,
 } from './types';
 
@@ -14,6 +17,18 @@ export interface AddExpensePayload {
   category: ExpenseCategory;
   amount: number;
   title: string;
+  date?: string;
+}
+
+export interface AddIncomePayload {
+  year: number;
+  monthIndex: number;
+  weekIndex: WeekIndex;
+  kind: IncomeKind;
+  amount: number;
+  title: string;
+  date?: string;
+  includeInBudget: boolean;
 }
 
 export interface MonthPatch {
@@ -45,7 +60,8 @@ export function addExpense(
     category: payload.category,
     amount: payload.amount,
     title: payload.title,
-    date: new Date(now).toISOString().slice(0, 10),
+    date: payload.date ?? new Date(now).toISOString().slice(0, 10),
+    createdAt: now,
     updatedAt: now,
     deviceId,
   };
@@ -69,6 +85,68 @@ export function deleteExpense(
       ...doc.expenses,
       [expenseId]: { ...existing, deleted: true, updatedAt: now, deviceId },
     },
+  };
+}
+
+export function addIncome(
+  doc: BudgetDocument,
+  deviceId: string,
+  payload: AddIncomePayload,
+  now = Date.now(),
+): BudgetDocument {
+  const id = `inc-${now}-${Math.random().toString(36).slice(2, 7)}`;
+  const entry: IncomeEntry = {
+    id,
+    year: payload.year,
+    monthIndex: payload.monthIndex,
+    weekIndex: payload.weekIndex,
+    kind: payload.kind,
+    amount: payload.amount,
+    title: payload.title,
+    date: payload.date ?? new Date(now).toISOString().slice(0, 10),
+    includeInBudget: payload.includeInBudget,
+    createdAt: now,
+    updatedAt: now,
+    deviceId,
+  };
+  return {
+    ...doc,
+    incomes: { ...(doc.incomes ?? {}), [id]: entry },
+  };
+}
+
+export function deleteIncome(
+  doc: BudgetDocument,
+  deviceId: string,
+  incomeId: string,
+  now = Date.now(),
+): BudgetDocument {
+  const incomes = doc.incomes ?? {};
+  const existing = incomes[incomeId];
+  if (!existing) return doc;
+  return {
+    ...doc,
+    incomes: {
+      ...incomes,
+      [incomeId]: { ...existing, deleted: true, updatedAt: now, deviceId },
+    },
+  };
+}
+
+export function setCardBalance(
+  doc: BudgetDocument,
+  deviceId: string,
+  balance: number,
+  now = Date.now(),
+): BudgetDocument {
+  const anchor: CardBalanceAnchor = {
+    balance,
+    asOf: now,
+    date: new Date(now).toISOString().slice(0, 10),
+  };
+  return {
+    ...doc,
+    cardBalance: ts<CardBalanceAnchor | null>(anchor, deviceId, now),
   };
 }
 

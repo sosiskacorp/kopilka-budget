@@ -1,5 +1,15 @@
 import React from 'react';
-import { CalendarClock, CheckCircle2, Coins, Plus, ShieldCheck, TrendingUp, Wallet } from 'lucide-react';
+import {
+  ArrowDownLeft,
+  CalendarClock,
+  CheckCircle2,
+  Coins,
+  CreditCard,
+  Plus,
+  ShieldCheck,
+  TrendingUp,
+  Wallet,
+} from 'lucide-react';
 import { KopilkaChart } from '../components/KopilkaChart';
 import { MonthSelect } from '../components/ui';
 import {
@@ -7,16 +17,18 @@ import {
   getYearTimeline,
   resolveDefaultWeekIndex,
 } from '../core/budgetEngine';
-import type { ComputedWeeklyMonth, YearlySummary } from '../core/budgetEngine';
+import type { CardSummary, ComputedWeeklyMonth, YearlySummary } from '../core/budgetEngine';
 import { formatRub, formatSignedRub } from '../core/numbers';
 import type { WeekIndex } from '../core/types';
 
 interface OverviewViewProps {
   summary: YearlySummary;
   weekly: ComputedWeeklyMonth;
+  cardSummary: CardSummary;
   selectedMonthIndex: number;
   onSelectMonth: (monthIndex: number) => void;
-  onOpenAddExpense: (weekIndex?: WeekIndex) => void;
+  onOpenAddTransaction: (mode: 'expense' | 'income', weekIndex?: WeekIndex) => void;
+  onOpenCardBalance: () => void;
   onOpenActualBalance: () => void;
   onSwitchToCurrentYearWeekly: (currentYear: number) => void;
   onLoadDemo: () => void;
@@ -26,9 +38,11 @@ interface OverviewViewProps {
 export const OverviewView: React.FC<OverviewViewProps> = ({
   summary,
   weekly,
+  cardSummary,
   selectedMonthIndex,
   onSelectMonth,
-  onOpenAddExpense,
+  onOpenAddTransaction,
+  onOpenCardBalance,
   onOpenActualBalance,
   onSwitchToCurrentYearWeekly,
   onLoadDemo,
@@ -43,6 +57,15 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
   const isEmptyTemplate =
     summary.totalIncome === 0 && summary.startingBalance === 0 && summary.filledMonthsCount === 0;
 
+  const paydayLabel =
+    cardSummary.nextPayday.kind === 'advance'
+      ? `Аванс ${cardSummary.nextPayday.dateLabel}`
+      : `Зарплата ${cardSummary.nextPayday.dateLabel}`;
+  const daysWord =
+    cardSummary.nextPayday.daysUntil === 0
+      ? 'сегодня'
+      : `через ${cardSummary.nextPayday.daysUntil} дн.`;
+
   return (
     <div className="stack">
       {timeline.phase === 'before' && (
@@ -55,8 +78,8 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                 {timeline.daysUntilStart} дн.
               </div>
               <div className="muted" style={{ marginTop: 2 }}>
-                Можешь вести траты декабря {timeline.currentYear} или обновить стартовый остаток
-                копилки перед январём.
+                Можешь вести траты и доходы декабря {timeline.currentYear} или обновить стартовый
+                остаток копилки перед январём.
               </div>
             </div>
           </div>
@@ -94,7 +117,90 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
         </div>
       )}
 
+      {/* Hero Row: Real Card Balance + Investkopilka */}
       <div className="grid-2">
+        <div className="card stack" style={{ justifyContent: 'space-between', gap: 14 }}>
+          <div className="row-between" style={{ alignItems: 'flex-start' }}>
+            <div>
+              <div style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--text-secondary)' }}>
+                ФАКТИЧЕСКИЙ БАЛАНС КАРТЫ
+              </div>
+              <div
+                className="num"
+                style={{ fontSize: 32, fontWeight: 800, letterSpacing: '-0.02em', marginTop: 4 }}
+              >
+                {cardSummary.estimatedBalance !== null
+                  ? formatRub(cardSummary.estimatedBalance, 2)
+                  : 'Не задан'}
+              </div>
+            </div>
+            <span className="pill pill-neutral">
+              <CreditCard size={13} />
+              {paydayLabel} ({daysWord})
+            </span>
+          </div>
+
+          <div className="grid-3" style={{ gap: 10 }}>
+            <div>
+              <div style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>Остаток плана мес.</div>
+              <div className="num" style={{ fontWeight: 700, fontSize: 15 }}>
+                {formatRub(weekly.remainingTotal)}
+              </div>
+            </div>
+            <div>
+              <div style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>Карта vs план</div>
+              <div
+                className="num"
+                style={{
+                  fontWeight: 700,
+                  fontSize: 15,
+                  color:
+                    cardSummary.diffVsMonthBudget === null
+                      ? 'var(--text-secondary)'
+                      : cardSummary.diffVsMonthBudget >= 0
+                        ? 'var(--status-success-fg)'
+                        : 'var(--status-warn-fg)',
+                }}
+              >
+                {cardSummary.diffVsMonthBudget !== null
+                  ? formatSignedRub(cardSummary.diffVsMonthBudget)
+                  : '—'}
+              </div>
+            </div>
+            <div>
+              <div style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>На день до выплаты</div>
+              <div className="num" style={{ fontWeight: 700, fontSize: 15 }}>
+                {cardSummary.dailySafeSpend !== null
+                  ? `~${formatRub(cardSummary.dailySafeSpend)}`
+                  : '—'}
+              </div>
+            </div>
+          </div>
+
+          <div className="row">
+            <button type="button" className="btn btn-primary" onClick={onOpenCardBalance}>
+              <CreditCard size={16} />
+              {cardSummary.anchor ? 'Сверить карту' : 'Указать баланс карты'}
+            </button>
+            <button
+              type="button"
+              className="btn btn-secondary"
+              onClick={() => onOpenAddTransaction('income', activeWeekIdx)}
+            >
+              <ArrowDownLeft size={16} />
+              Доход
+            </button>
+            <button
+              type="button"
+              className="btn btn-secondary"
+              onClick={() => onOpenAddTransaction('expense', activeWeekIdx)}
+            >
+              <Plus size={16} />
+              Трата
+            </button>
+          </div>
+        </div>
+
         <div className="card stack" style={{ justifyContent: 'space-between', gap: 14 }}>
           <div className="row-between" style={{ alignItems: 'flex-start' }}>
             <div>
@@ -147,103 +253,95 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
           </div>
 
           <div className="row">
-            <button type="button" className="btn btn-primary" onClick={onOpenActualBalance}>
+            <button type="button" className="btn btn-secondary" onClick={onOpenActualBalance}>
               <Wallet size={16} />
               Внести остаток копилки
             </button>
-            <button
-              type="button"
-              className="btn btn-secondary"
-              onClick={() => onOpenAddExpense(activeWeekIdx)}
-            >
-              <Plus size={16} />
-              Записать трату
-            </button>
           </div>
         </div>
+      </div>
 
-        <div className="card stack-sm" style={{ gap: 12 }}>
-          <div className="row-between">
-            <div style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--text-secondary)' }}>
-              {isCurrentCalendarMonth
-                ? `ТЕКУЩАЯ НЕДЕЛЯ · ${currentWeek.shortLabel.toUpperCase()}`
-                : `НЕДЕЛЯ ПЛАНА · ${MONTH_NAMES_RU[selectedMonthIndex].toUpperCase()} (${currentWeek.shortLabel})`}
-            </div>
-            <MonthSelect
-              ariaLabel="Выбранный месяц"
-              value={selectedMonthIndex}
-              onChange={onSelectMonth}
-              compact
-            />
+      {/* Week Card + Payday Schedule */}
+      <div className="card stack-sm" style={{ gap: 12 }}>
+        <div className="row-between">
+          <div style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--text-secondary)' }}>
+            {isCurrentCalendarMonth
+              ? `ТЕКУЩАЯ НЕДЕЛЯ · ${currentWeek.shortLabel.toUpperCase()}`
+              : `НЕДЕЛЯ ПЛАНА · ${MONTH_NAMES_RU[selectedMonthIndex].toUpperCase()} (${currentWeek.shortLabel})`}
           </div>
+          <MonthSelect
+            ariaLabel="Выбранный месяц"
+            value={selectedMonthIndex}
+            onChange={onSelectMonth}
+            compact
+          />
+        </div>
 
-          <div className="grid-2" style={{ gap: 10 }}>
-            {[
-              {
-                label: 'Осталось на Нужды',
-                remaining: currentWeek.remainingNeeds,
-                limit: currentWeek.needsLimit,
-              },
-              {
-                label: 'Осталось на Желания',
-                remaining: currentWeek.remainingWants,
-                limit: currentWeek.wantsLimit,
-              },
-            ].map((item) => (
+        <div className="grid-3" style={{ gap: 10 }}>
+          {[
+            {
+              label: 'Осталось на Нужды',
+              val: formatRub(currentWeek.remainingNeeds),
+              sub: `из ${formatRub(currentWeek.needsLimit)}`,
+              danger: currentWeek.remainingNeeds < 0,
+            },
+            {
+              label: 'Осталось на Желания',
+              val: formatRub(currentWeek.remainingWants),
+              sub: `из ${formatRub(currentWeek.wantsLimit)}`,
+              danger: currentWeek.remainingWants < 0,
+            },
+            {
+              label: 'Поступления за неделю',
+              val: `+${formatRub(currentWeek.loggedIncomesTotal)}`,
+              sub: 'переводы и пополнения',
+              danger: false,
+            },
+          ].map((item) => (
+            <div
+              key={item.label}
+              style={{
+                padding: '10px 12px',
+                borderRadius: 'var(--radius-control)',
+                background: 'var(--bg-subtle)',
+              }}
+            >
+              <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>{item.label}</div>
               <div
-                key={item.label}
+                className="num"
                 style={{
-                  padding: '10px 12px',
-                  borderRadius: 'var(--radius-control)',
-                  background: 'var(--bg-subtle)',
+                  fontSize: 20,
+                  fontWeight: 700,
+                  marginTop: 2,
+                  color: item.danger ? 'var(--status-danger-fg)' : 'var(--text-primary)',
                 }}
               >
-                <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>{item.label}</div>
-                <div
-                  className="num"
-                  style={{
-                    fontSize: 20,
-                    fontWeight: 700,
-                    marginTop: 2,
-                    color:
-                      item.remaining < 0 ? 'var(--status-danger-fg)' : 'var(--text-primary)',
-                  }}
-                >
-                  {formatRub(item.remaining)}
-                </div>
-                <div className="num" style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>
-                  из {formatRub(item.limit)}
-                </div>
+                {item.val}
               </div>
-            ))}
-          </div>
-
-          <div
-            className="stack-sm"
-            style={{
-              padding: '10px 12px',
-              borderRadius: 'var(--radius-control)',
-              background: 'var(--accent-soft)',
-              gap: 4,
-            }}
-          >
-            <div className="row-between">
-              <div className="row">
-                <Coins size={16} color="var(--accent)" />
-                <span style={{ fontSize: 13, fontWeight: 600 }}>
-                  Отложить в {MONTH_NAMES_RU[selectedMonthIndex]}:
-                </span>
-              </div>
-              <div className="num" style={{ fontSize: 13, fontWeight: 700 }}>
-                с аванса {formatRub(currentMonth.saveFromAdvance)} · с ЗП{' '}
-                {formatRub(currentMonth.saveFromSalary)}
+              <div className="num" style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>
+                {item.sub}
               </div>
             </div>
-            {timeline.phase === 'before' && selectedMonthIndex === 0 && (
-              <div className="muted" style={{ fontSize: 11.5 }}>
-                Аванс за январь приходит в конце декабря
-              </div>
-            )}
+          ))}
+        </div>
+
+        <div
+          className="row-between"
+          style={{
+            padding: '10px 12px',
+            borderRadius: 'var(--radius-control)',
+            background: 'var(--accent-soft)',
+          }}
+        >
+          <div className="row">
+            <Coins size={16} color="var(--accent)" />
+            <span style={{ fontSize: 13, fontWeight: 600 }}>
+              Отложить за {MONTH_NAMES_RU[selectedMonthIndex]}:
+            </span>
+          </div>
+          <div className="num" style={{ fontSize: 13, fontWeight: 700 }}>
+            с аванса ({currentMonth.advancePaydayLabel}) {formatRub(currentMonth.saveFromAdvance)} · с
+            ЗП ({currentMonth.salaryPaydayLabel}) {formatRub(currentMonth.saveFromSalary)}
           </div>
         </div>
       </div>

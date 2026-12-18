@@ -1,19 +1,28 @@
 import React from 'react';
-import { Plus, Trash2 } from 'lucide-react';
+import { ArrowDownLeft, Plus, Trash2 } from 'lucide-react';
 import { MonthSelect } from '../components/ui';
 import { MONTH_NAMES_RU } from '../core/budgetEngine';
 import type { ComputedWeeklyMonth, YearlySummary } from '../core/budgetEngine';
 import type { WeekManualPatch } from '../core/documentActions';
 import { formatRub, formatSignedRub, parsePositiveNumber } from '../core/numbers';
-import type { WeekIndex } from '../core/types';
+import type { IncomeKind, WeekIndex } from '../core/types';
+
+const INCOME_KIND_BADGE: Record<IncomeKind, string> = {
+  transfer: 'Перевод',
+  cash_deposit: 'Банкомат',
+  advance: 'Аванс',
+  salary: 'Зарплата',
+  other: 'Доход',
+};
 
 interface WeeklyViewProps {
   summary: YearlySummary;
   weekly: ComputedWeeklyMonth;
   selectedMonthIndex: number;
   onSelectMonth: (monthIndex: number) => void;
-  onOpenAddExpense: (weekIndex: WeekIndex) => void;
+  onOpenAddTransaction: (mode: 'expense' | 'income', weekIndex: WeekIndex) => void;
   onDeleteExpense: (expenseId: string) => void;
+  onDeleteIncome: (incomeId: string) => void;
   onUpdateWeekManual: (monthIndex: number, weekIndex: WeekIndex, patch: WeekManualPatch) => void;
 }
 
@@ -22,8 +31,9 @@ export const WeeklyView: React.FC<WeeklyViewProps> = ({
   weekly,
   selectedMonthIndex,
   onSelectMonth,
-  onOpenAddExpense,
+  onOpenAddTransaction,
   onDeleteExpense,
+  onDeleteIncome,
   onUpdateWeekManual,
 }) => {
   const month = summary.months[selectedMonthIndex];
@@ -46,7 +56,19 @@ export const WeeklyView: React.FC<WeeklyViewProps> = ({
             value={selectedMonthIndex}
             onChange={onSelectMonth}
           />
-          <button type="button" className="btn btn-primary" onClick={() => onOpenAddExpense(0)}>
+          <button
+            type="button"
+            className="btn btn-secondary"
+            onClick={() => onOpenAddTransaction('income', 0)}
+          >
+            <ArrowDownLeft size={16} />
+            Доход
+          </button>
+          <button
+            type="button"
+            className="btn btn-primary"
+            onClick={() => onOpenAddTransaction('expense', 0)}
+          >
             <Plus size={16} />
             Трата
           </button>
@@ -164,17 +186,57 @@ export const WeeklyView: React.FC<WeeklyViewProps> = ({
                 <button
                   type="button"
                   className="btn btn-secondary btn-sm"
-                  onClick={() => onOpenAddExpense(w.weekIndex)}
+                  onClick={() => onOpenAddTransaction('income', w.weekIndex)}
+                >
+                  <Plus size={14} /> Доход
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={() => onOpenAddTransaction('expense', w.weekIndex)}
                 >
                   <Plus size={14} /> Чек
                 </button>
               </div>
 
-              {w.entries.length > 0 && (
+              {(w.entries.length > 0 || w.incomes.length > 0) && (
                 <div
                   className="stack-sm"
                   style={{ borderTop: '1px solid var(--separator)', paddingTop: 8, gap: 6 }}
                 >
+                  {w.incomes.map((inc) => (
+                    <div key={inc.id} className="row-between" style={{ fontSize: 13 }}>
+                      <div className="row" style={{ minWidth: 0, flexWrap: 'nowrap' }}>
+                        <span className="pill pill-success">{INCOME_KIND_BADGE[inc.kind]}</span>
+                        <span
+                          style={{
+                            overflow: 'hidden',
+                            textOverflow: 'ellipsis',
+                            whiteSpace: 'nowrap',
+                          }}
+                        >
+                          {inc.title}
+                        </span>
+                      </div>
+                      <div className="row" style={{ flexWrap: 'nowrap' }}>
+                        <span
+                          className="num"
+                          style={{ fontWeight: 700, color: 'var(--status-success-fg)' }}
+                        >
+                          +{formatRub(inc.amount)}
+                        </span>
+                        <button
+                          type="button"
+                          className="btn btn-ghost btn-sm"
+                          aria-label={`Удалить ${inc.title}`}
+                          onClick={() => onDeleteIncome(inc.id)}
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+
                   {w.entries.map((entry) => (
                     <div key={entry.id} className="row-between" style={{ fontSize: 13 }}>
                       <div className="row" style={{ minWidth: 0, flexWrap: 'nowrap' }}>
@@ -195,7 +257,7 @@ export const WeeklyView: React.FC<WeeklyViewProps> = ({
                       </div>
                       <div className="row" style={{ flexWrap: 'nowrap' }}>
                         <span className="num" style={{ fontWeight: 600 }}>
-                          {formatRub(entry.amount)}
+                          −{formatRub(entry.amount)}
                         </span>
                         <button
                           type="button"
@@ -217,7 +279,7 @@ export const WeeklyView: React.FC<WeeklyViewProps> = ({
 
       <div className="card">
         <div style={{ fontWeight: 700, fontSize: 14, marginBottom: 10 }}>ИТОГО ЗА МЕСЯЦ</div>
-        <div className="grid-3">
+        <div className="grid-4">
           <div>
             <div className="muted">Нужды (факт / лимит)</div>
             <div className="num" style={{ fontWeight: 700, fontSize: 16 }}>
@@ -228,6 +290,15 @@ export const WeeklyView: React.FC<WeeklyViewProps> = ({
             <div className="muted">Желания (факт / лимит)</div>
             <div className="num" style={{ fontWeight: 700, fontSize: 16 }}>
               {formatRub(weekly.wantsActualTotal)} / {formatRub(weekly.wantsLimitTotal)}
+            </div>
+          </div>
+          <div>
+            <div className="muted">Доп. поступления</div>
+            <div
+              className="num"
+              style={{ fontWeight: 700, fontSize: 16, color: 'var(--status-success-fg)' }}
+            >
+              +{formatRub(weekly.incomesTotal)}
             </div>
           </div>
           <div>

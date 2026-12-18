@@ -45,9 +45,34 @@ export interface ExpenseEntry {
   amount: number;
   title: string;
   date: string; // YYYY-MM-DD
+  createdAt?: number;
   updatedAt: number;
   deviceId: string;
   deleted?: boolean;
+}
+
+export type IncomeKind = 'advance' | 'salary' | 'transfer' | 'cash_deposit' | 'other';
+
+export interface IncomeEntry {
+  id: string;
+  year: number;
+  monthIndex: number; // 0..11
+  weekIndex: WeekIndex;
+  kind: IncomeKind;
+  amount: number;
+  title: string;
+  date: string; // YYYY-MM-DD
+  includeInBudget: boolean;
+  createdAt?: number;
+  updatedAt: number;
+  deviceId: string;
+  deleted?: boolean;
+}
+
+export interface CardBalanceAnchor {
+  balance: number;
+  asOf: number;
+  date: string;
 }
 
 export interface YearPlan {
@@ -65,6 +90,8 @@ export interface BudgetDocument {
   cushions: Record<string, CushionGoal>;
   years: Record<string, YearPlan>;
   expenses: Record<string, ExpenseEntry>;
+  incomes?: Record<string, IncomeEntry>;
+  cardBalance?: Timestamped<CardBalanceAnchor | null>;
 }
 
 export type SyncProvider = 'none' | 'gist';

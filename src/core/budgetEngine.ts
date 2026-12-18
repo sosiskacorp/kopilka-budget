@@ -1,55 +1,39 @@
+import {
+  MONTH_NAMES_RU,
+  MONTH_SHORT_RU,
+  getCurrentWeekIndex,
+  getMonthPaydays,
+  getMonthWeekRanges,
+  getNextPayday,
+  getYearTimeline,
+  resolveDefaultMonthIndex,
+  resolveDefaultWeekIndex,
+} from './calendar';
+import type { NextPaydayInfo, YearTimeline } from './calendar';
 import { createEmptyMonth } from './factories';
 import { round2 } from './numbers';
 import type {
+  BudgetDocument,
+  CardBalanceAnchor,
   CushionGoal,
   ExpenseEntry,
+  IncomeEntry,
   WeekIndex,
   YearPlan,
 } from './types';
 
-export const MONTH_NAMES_RU = [
-  'Январь',
-  'Февраль',
-  'Март',
-  'Апрель',
-  'Май',
-  'Июнь',
-  'Июль',
-  'Август',
-  'Сентябрь',
-  'Октябрь',
-  'Ноябрь',
-  'Декабрь',
-] as const;
-
-export const MONTH_SHORT_RU = [
-  'Янв',
-  'Фев',
-  'Мар',
-  'Апр',
-  'Май',
-  'Июн',
-  'Июл',
-  'Авг',
-  'Сен',
-  'Окт',
-  'Ноя',
-  'Дек',
-] as const;
-
-export const WEEK_LABELS_RU = [
-  '1-я неделя (1–7 число)',
-  '2-я неделя (8–14 число)',
-  '3-я неделя (15–21 число)',
-  '4-я неделя (22–31 число)',
-] as const;
-
-export const WEEK_SHORT_LABELS_RU = [
-  '1–7 число',
-  '8–14 число',
-  '15–21 число',
-  '22–31 число',
-] as const;
+export {
+  MONTH_NAMES_RU,
+  MONTH_SHORT_RU,
+  getCurrentWeekIndex,
+  getMonthPaydays,
+  getMonthWeekRanges,
+  getNextPayday,
+  getYearTimeline,
+  resolveDefaultMonthIndex,
+  resolveDefaultWeekIndex,
+};
+export type { NextPaydayInfo, YearTimeline };
 
 export type MonthStatus = 'pending' | 'on_track' | 'below_plan';
 
@@ -60,12 +44,16 @@ export interface ComputedMonth {
   advance: number;
   salary: number;
   extra: number;
+  loggedExtraIncome: number;
+  loggedIncomesTotal: number;
   totalIncome: number;
   needsPlan: number;
   wantsPlan: number;
   savingsPlan: number;
   saveFromAdvance: number;
   saveFromSalary: number;
+  advancePaydayLabel: string;
+  salaryPaydayLabel: string;
   prevBaseline: number;
   forecastBalance: number;
   actualBalance: number | null;
@@ -124,6 +112,8 @@ export interface ComputedWeek {
   remainingTotal: number;
   comment: string;
   entries: ExpenseEntry[];
+  incomes: IncomeEntry[];
+  loggedIncomesTotal: number;
 }
 
 export interface ComputedWeeklyMonth {
@@ -133,7 +123,18 @@ export interface ComputedWeeklyMonth {
   needsActualTotal: number;
   wantsActualTotal: number;
   remainingTotal: number;
+  incomesTotal: number;
   weeks: ComputedWeek[];
+}
+
+export interface CardSummary {
+  anchor: CardBalanceAnchor | null;
+  incomesSinceAnchor: number;
+  expensesSinceAnchor: number;
+  estimatedBalance: number | null;
+  nextPayday: NextPaydayInfo;
+  dailySafeSpend: number | null;
+  diffVsMonthBudget: number | null;
 }
 
 export function getSavingsShare(needsShare: number, wantsShare: number): number {
@@ -143,11 +144,16 @@ export function getSavingsShare(needsShare: number, wantsShare: number): number 
 export function computeYearSummary(
   plan: YearPlan,
   cushionsRecord: Record<string, CushionGoal>,
+  incomesRecord: Record<string, IncomeEntry> = {},
 ): YearlySummary {
   const startingBalance = plan.startingBalance.value || 0;
   const needsShare = plan.needsShare.value;
   const wantsShare = plan.wantsShare.value;
   const savingsShare = getSavingsShare(needsShare, wantsShare);
+
+  const yearIncomes = Object.values(incomesRecord).filter(
+    (inc) => !inc.deleted && inc.year === plan.year,
+  );
 
   const months: ComputedMonth[] = [];
   let totalAdvance = 0;
@@ -172,12 +178,22 @@ export function computeYearSummary(
     const actualBalance = input.actualBalance.value;
     const note = input.note.value || '';
 
-    const income = round2(advance + salary + extra);
+    const monthIncomes = yearIncomes.filter((inc) => inc.monthIndex === i);
+    const loggedIncomesTotal = round2(monthIncomes.reduce((s, inc) => s + inc.amount, 0));
+    const loggedExtraIncome = round2(
+      monthIncomes
+        .filter((inc) => inc.includeInBudget && inc.kind !== 'advance' && inc.kind !== 'salary')
+        .reduce((s, inc) => s + inc.amount, 0),
+    );
+
+    const income = round2(advance + salary + extra + loggedExtraIncome);
     const needsPlan = round2(income * needsShare);
     const wantsPlan = round2(income * wantsShare);
     const savingsPlan = round2(income * savingsShare);
     const saveFromAdvance = round2(advance * savingsShare);
-    const saveFromSalary = round2((salary + extra) * savingsShare);
+    const saveFromSalary = round2((salary + extra + loggedExtraIncome) * savingsShare);
+
+    const paydays = getMonthPaydays(plan.year, i);
 
     const prevBaseline =
       i === 0
@@ -203,7 +219,7 @@ export function computeYearSummary(
 
     totalAdvance = round2(totalAdvance + advance);
     totalSalary = round2(totalSalary + salary);
-    totalExtra = round2(totalExtra + extra);
+    totalExtra = round2(totalExtra + extra + loggedExtraIncome);
     totalIncome = round2(totalIncome + income);
     totalNeedsPlan = round2(totalNeedsPlan + needsPlan);
     totalWantsPlan = round2(totalWantsPlan + wantsPlan);
@@ -220,12 +236,16 @@ export function computeYearSummary(
       advance,
       salary,
       extra,
+      loggedExtraIncome,
+      loggedIncomesTotal,
       totalIncome: income,
       needsPlan,
       wantsPlan,
       savingsPlan,
       saveFromAdvance,
       saveFromSalary,
+      advancePaydayLabel: paydays.advanceLabel,
+      salaryPaydayLabel: paydays.salaryLabel,
       prevBaseline,
       forecastBalance,
       actualBalance: hasActual ? (actualBalance as number) : null,
@@ -281,68 +301,12 @@ export function computeYearSummary(
   };
 }
 
-export function getCurrentWeekIndex(dayOfMonth: number): WeekIndex {
-  if (dayOfMonth <= 7) return 0;
-  if (dayOfMonth <= 14) return 1;
-  if (dayOfMonth <= 21) return 2;
-  return 3;
-}
-
-export function resolveDefaultMonthIndex(planYear: number, now = new Date()): number {
-  const curYear = now.getFullYear();
-  if (curYear < planYear) return 0;
-  if (curYear > planYear) return 11;
-  return now.getMonth();
-}
-
-export function resolveDefaultWeekIndex(
-  planYear: number,
-  monthIndex: number,
-  now = new Date(),
-): WeekIndex {
-  if (now.getFullYear() === planYear && now.getMonth() === monthIndex) {
-    return getCurrentWeekIndex(now.getDate());
-  }
-  return 0;
-}
-
-export interface YearTimeline {
-  phase: 'before' | 'current' | 'after';
-  daysUntilStart: number;
-  currentYear: number;
-  currentMonthIndex: number;
-  currentMonthLabel: string;
-}
-
-export function getYearTimeline(planYear: number, now = new Date()): YearTimeline {
-  const currentYear = now.getFullYear();
-  const currentMonthIndex = now.getMonth();
-  const currentMonthLabel = `${MONTH_NAMES_RU[currentMonthIndex].toLowerCase()} ${currentYear}`;
-
-  const phase: YearTimeline['phase'] =
-    currentYear < planYear ? 'before' : currentYear > planYear ? 'after' : 'current';
-
-  let daysUntilStart = 0;
-  if (phase === 'before') {
-    const todayMidnight = new Date(currentYear, currentMonthIndex, now.getDate()).getTime();
-    const jan1Midnight = new Date(planYear, 0, 1).getTime();
-    daysUntilStart = Math.max(0, Math.round((jan1Midnight - todayMidnight) / 86_400_000));
-  }
-
-  return {
-    phase,
-    daysUntilStart,
-    currentYear,
-    currentMonthIndex,
-    currentMonthLabel,
-  };
-}
-
 export function computeWeeklyMonth(
   plan: YearPlan,
   computedMonth: ComputedMonth,
   expensesRecord: Record<string, ExpenseEntry>,
   monthIndex: number,
+  incomesRecord: Record<string, IncomeEntry> = {},
 ): ComputedWeeklyMonth {
   const needsLimitPerWeek = round2(computedMonth.needsPlan / 4);
   const wantsLimitPerWeek = round2(computedMonth.wantsPlan / 4);
@@ -351,19 +315,29 @@ export function computeWeeklyMonth(
     .filter((e) => !e.deleted && e.year === plan.year && e.monthIndex === monthIndex)
     .sort((a, b) => b.updatedAt - a.updatedAt);
 
-  const weeks: ComputedWeek[] = ([0, 1, 2, 3] as WeekIndex[]).map((weekIndex) => {
+  const monthIncomes = Object.values(incomesRecord)
+    .filter((inc) => !inc.deleted && inc.year === plan.year && inc.monthIndex === monthIndex)
+    .sort((a, b) => b.updatedAt - a.updatedAt);
+
+  const weekRanges = getMonthWeekRanges(plan.year, monthIndex);
+
+  const weeks: ComputedWeek[] = weekRanges.map((range) => {
+    const weekIndex = range.weekIndex;
     const manual = plan.weeks.find((w) => w.monthIndex === monthIndex && w.weekIndex === weekIndex);
     const manualNeeds = manual?.manualNeeds.value || 0;
     const manualWants = manual?.manualWants.value || 0;
     const comment = manual?.comment.value || '';
 
     const entries = monthExpenses.filter((e) => e.weekIndex === weekIndex);
+    const incomes = monthIncomes.filter((inc) => inc.weekIndex === weekIndex);
+
     const loggedNeeds = round2(
       entries.filter((e) => e.category === 'needs').reduce((s, e) => s + e.amount, 0),
     );
     const loggedWants = round2(
       entries.filter((e) => e.category === 'wants').reduce((s, e) => s + e.amount, 0),
     );
+    const loggedIncomesTotal = round2(incomes.reduce((s, inc) => s + inc.amount, 0));
 
     const actualNeeds = round2(manualNeeds + loggedNeeds);
     const actualWants = round2(manualWants + loggedWants);
@@ -375,8 +349,8 @@ export function computeWeeklyMonth(
 
     return {
       weekIndex,
-      label: WEEK_LABELS_RU[weekIndex],
-      shortLabel: WEEK_SHORT_LABELS_RU[weekIndex],
+      label: range.label,
+      shortLabel: range.shortLabel,
       needsLimit: needsLimitPerWeek,
       wantsLimit: wantsLimitPerWeek,
       manualNeeds,
@@ -390,6 +364,8 @@ export function computeWeeklyMonth(
       remainingTotal,
       comment,
       entries,
+      incomes,
+      loggedIncomesTotal,
     };
   });
 
@@ -400,6 +376,55 @@ export function computeWeeklyMonth(
     needsActualTotal: round2(weeks.reduce((s, w) => s + w.actualNeeds, 0)),
     wantsActualTotal: round2(weeks.reduce((s, w) => s + w.actualWants, 0)),
     remainingTotal: round2(weeks.reduce((s, w) => s + w.remainingTotal, 0)),
+    incomesTotal: round2(weeks.reduce((s, w) => s + w.loggedIncomesTotal, 0)),
     weeks,
+  };
+}
+
+export function computeCardSummary(
+  doc: BudgetDocument,
+  weekly: ComputedWeeklyMonth,
+  now = new Date(),
+): CardSummary {
+  const anchor = doc.cardBalance?.value ?? null;
+  const nextPayday = getNextPayday(now);
+
+  if (!anchor) {
+    return {
+      anchor: null,
+      incomesSinceAnchor: 0,
+      expensesSinceAnchor: 0,
+      estimatedBalance: null,
+      nextPayday,
+      dailySafeSpend: null,
+      diffVsMonthBudget: null,
+    };
+  }
+
+  const expensesSinceAnchor = round2(
+    Object.values(doc.expenses)
+      .filter((e) => !e.deleted && (e.createdAt ?? e.updatedAt) > anchor.asOf)
+      .reduce((s, e) => s + e.amount, 0),
+  );
+
+  const incomesSinceAnchor = round2(
+    Object.values(doc.incomes ?? {})
+      .filter((inc) => !inc.deleted && (inc.createdAt ?? inc.updatedAt) > anchor.asOf)
+      .reduce((s, inc) => s + inc.amount, 0),
+  );
+
+  const estimatedBalance = round2(anchor.balance + incomesSinceAnchor - expensesSinceAnchor);
+  const days = Math.max(1, nextPayday.daysUntil);
+  const dailySafeSpend = estimatedBalance > 0 ? round2(estimatedBalance / days) : 0;
+  const diffVsMonthBudget = round2(estimatedBalance - weekly.remainingTotal);
+
+  return {
+    anchor,
+    incomesSinceAnchor,
+    expensesSinceAnchor,
+    estimatedBalance,
+    nextPayday,
+    dailySafeSpend,
+    diffVsMonthBudget,
   };
 }
