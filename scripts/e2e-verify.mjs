@@ -1,0 +1,180 @@
+import { spawn } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import assert from 'node:assert/strict';
+import { chromium } from 'playwright-core';
+
+const CHROME_PATH = 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
+const EDGE_PATH = 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe';
+const EXEC_PATH = fs.existsSync(CHROME_PATH) ? CHROME_PATH : EDGE_PATH;
+const URL = 'http://localhost:4173';
+
+async function waitForServer(url, timeoutMs = 15000) {
+  const start = Date.now();
+  while (Date.now() - start < timeoutMs) {
+    try {
+      const res = await fetch(url);
+      if (res.ok) return;
+    } catch {
+      // retry
+    }
+    await new Promise((r) => setTimeout(r, 250));
+  }
+  throw new Error(`Preview server did not start within ${timeoutMs}ms`);
+}
+
+async function run() {
+  const viteBin = path.resolve('node_modules', 'vite', 'bin', 'vite.js');
+  const preview = spawn(process.execPath, [viteBin, 'preview', '--port', '4173', '--strictPort'], {
+    stdio: 'pipe',
+  });
+
+  let browser;
+  try {
+    await waitForServer(URL);
+    browser = await chromium.launch({
+      executablePath: EXEC_PATH,
+      headless: true,
+      args: ['--headless=new'],
+    });
+
+    // =========================================================================
+    // 1. WINDOWS DESKTOP (Fluent 2, 1440x900)
+    // =========================================================================
+    const winCtx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    const page = await winCtx.newPage();
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
+    page.on('console', (m) => {
+      if (m.type() === 'error') errors.push(`console.error: ${m.text()}`);
+    });
+
+    await page.goto(URL, { waitUntil: 'networkidle' });
+    const platform = await page.getAttribute('html', 'data-platform');
+    assert.equal(platform, 'windows', 'Desktop should default to Fluent 2 windows platform');
+
+    // Import local-data xlsx if present, else load demo
+    const localXlsx = path.resolve('local-data', 'Бюджет_2027_Инвесткопилка.xlsx');
+    assert.ok(fs.existsSync(localXlsx), 'local-data xlsx must exist for local verification');
+
+    const fileInput = page.locator('input[type="file"][accept=".xlsx,.xls"]').first();
+    await fileInput.setInputFiles(localXlsx);
+    await page.waitForTimeout(500);
+
+    const bodyTextAfterImport = await page.locator('body').innerText();
+    assert.ok(bodyTextAfterImport.includes('48'), 'Imported balance should appear on Overview');
+
+    // Go to Weekly view & select Январь
+    await page.getByRole('button', { name: 'Недели' }).click();
+    await page.getByLabel('Выбор месяца для недельного контроля').selectOption('0');
+    const week1TextBefore = await page.locator('body').innerText();
+    assert.ok(week1TextBefore.includes('+12'), 'Weekly remaining should start at +12 000 ₽');
+
+    // Add a 1500 ₽ expense to Needs in Week 1
+    await page.getByRole('button', { name: 'Трата', exact: true }).click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByPlaceholder('Например, 1500').fill('1500');
+    await dialog.getByPlaceholder(/Продукты/).fill('Тестовая покупка');
+    await dialog.getByLabel('Месяц').selectOption('0');
+    await dialog.getByLabel('Неделя').selectOption('0');
+    await dialog.getByRole('button', { name: 'Сохранить трату' }).click();
+    await page.waitForTimeout(300);
+
+    const week1TextAfter = await page.locator('body').innerText();
+    assert.ok(week1TextAfter.includes('+10'), 'Weekly remaining should drop to +10 500 ₽');
+
+    // Reload and verify IndexedDB persistence
+    await page.reload({ waitUntil: 'networkidle' });
+    await page.getByRole('button', { name: 'Недели' }).click();
+    await page.getByLabel('Выбор месяца для недельного контроля').selectOption('0');
+    const persistedText = await page.locator('body').innerText();
+    assert.ok(persistedText.includes('Тестовая покупка'), 'Expense must persist after reload');
+
+    // Go to Yearly Plan, enter Jan actual balance 62000
+    await page.getByRole('button', { name: 'План' }).click();
+    const janActualInput = page.getByLabel('Январь 2027 Факт остатка');
+    await janActualInput.fill('62000');
+    await page.waitForTimeout(300);
+
+    const planText = await page.locator('body').innerText();
+    assert.ok(planText.includes('74'), 'Feb forecast must cascade from 62000 to 74 000,00');
+    assert.ok(planText.includes('В графике'), 'Jan status must update to В графике');
+
+    // Check Overview cushion flips to Выполнено
+    await page.getByRole('button', { name: 'Обзор' }).click();
+    const overviewText = await page.locator('body').innerText();
+    assert.ok(overviewText.includes('Выполнено'), 'Mini-cushion (60k) must show Выполнено at 62k');
+
+    // Switch to Dark mode in Settings
+    await page.getByRole('button', { name: 'Настройки' }).click();
+    await page.getByRole('button', { name: 'Тёмная' }).click();
+    assert.equal(await page.getAttribute('html', 'data-theme'), 'dark');
+
+    // Wait for SW ready & test OFFLINE mode
+    const swReady = await page.evaluate(async () => {
+      if (!('serviceWorker' in navigator)) return false;
+      const reg = await navigator.serviceWorker.ready;
+      return Boolean(reg.active);
+    });
+    assert.ok(swReady, 'Service worker must be active');
+
+    await winCtx.setOffline(true);
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await page.waitForTimeout(500);
+    const offlineBody = await page.locator('body').innerText();
+    assert.ok(offlineBody.includes('62'), 'App must render completely offline with persisted data');
+    assert.ok(offlineBody.includes('Автономный режим') || offlineBody.includes('Оффлайн'), 'Offline badge should appear');
+
+    assert.equal(errors.length, 0, `Desktop had runtime errors: ${errors.join('; ')}`);
+    await winCtx.close();
+
+    // =========================================================================
+    // 2. IPHONE MOBILE (Apple HIG, 390x844)
+    // =========================================================================
+    const iosCtx = await browser.newContext({
+      viewport: { width: 390, height: 844 },
+      userAgent:
+        'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1',
+    });
+    const iosPage = await iosCtx.newPage();
+    const iosErrors = [];
+    iosPage.on('pageerror', (e) => iosErrors.push(`pageerror: ${e.message}`));
+    iosPage.on('console', (m) => {
+      if (m.type() === 'error') iosErrors.push(`console.error: ${m.text()}`);
+    });
+
+    await iosPage.goto(URL, { waitUntil: 'networkidle' });
+    assert.equal(await iosPage.getAttribute('html', 'data-platform'), 'ios', 'iPhone UA must activate Apple HIG');
+
+    const tabBarVisible = await iosPage.locator('.ios-tabbar').isVisible();
+    assert.ok(tabBarVisible, 'iOS bottom Tab Bar must be visible');
+
+    for (const tabName of ['Обзор', 'Недели', 'План', 'Настройки']) {
+      await iosPage.locator('.ios-tabbar').getByRole('button', { name: tabName }).click();
+      await iosPage.waitForTimeout(150);
+      const overflow = await iosPage.evaluate(
+        () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
+      );
+      assert.equal(overflow, false, `iOS tab "${tabName}" must not have horizontal overflow`);
+    }
+
+    // Open iOS Bottom Sheet & save expense
+    await iosPage.locator('.ios-navbar').getByRole('button', { name: 'Трата' }).click();
+    await iosPage.getByPlaceholder('Например, 1500').fill('500');
+    await iosPage.getByRole('button', { name: 'Сохранить трату' }).click();
+    await iosPage.waitForTimeout(300);
+
+    assert.equal(iosErrors.length, 0, `iOS had runtime errors: ${iosErrors.join('; ')}`);
+    await iosCtx.close();
+
+    console.log('ALL E2E VERIFICATIONS PASSED (Windows Fluent 2 + Offline SW + iPhone Apple HIG)!');
+  } finally {
+    if (browser) await browser.close();
+    preview.kill('SIGTERM');
+  }
+}
+
+run().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});
