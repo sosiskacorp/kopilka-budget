@@ -5,6 +5,7 @@ import {
   addNextYear,
   deleteCushion,
   deleteExpense,
+  ensureYear,
   saveCushion,
   setActiveYear,
   setYearShares,
@@ -122,6 +123,8 @@ export function useBudgetStore(
       ) => mutateDoc((prev) => saveCushion(prev, deviceId, goal)),
       deleteCushion: (id: string) => mutateDoc((prev) => deleteCushion(prev, deviceId, id)),
       selectYear: (year: number) => mutateDoc((prev) => setActiveYear(prev, deviceId, year)),
+      openCalendarYear: (targetYear: number) =>
+        mutateDoc((prev) => ensureYear(prev, deviceId, targetYear).doc),
       addNextYear: () => {
         mutateDoc((prev) => {
           const res = addNextYear(prev, deviceId, summary?.finalForecastBalance ?? 0);

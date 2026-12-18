@@ -1,9 +1,10 @@
-import React, { useCallback, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AppShell } from './components/AppShell';
 import type { TabId } from './components/AppShell';
 import { ActualBalanceModal } from './components/modals/ActualBalanceModal';
 import { AddExpenseModal } from './components/modals/AddExpenseModal';
 import { PairingQrModal } from './components/modals/PairingQrModal';
+import { getYearTimeline, resolveDefaultMonthIndex } from './core/budgetEngine';
 import { encodePairingUrl } from './core/syncAdapters';
 import type { WeekIndex } from './core/types';
 import { useBudgetStore } from './hooks/useBudgetStore';
@@ -16,7 +17,9 @@ import { YearlyPlanView } from './views/YearlyPlanView';
 
 export const App: React.FC = () => {
   const [activeTab, setActiveTab] = useState<TabId>('overview');
-  const [selectedMonthIndex, setSelectedMonthIndex] = useState<number>(() => new Date().getMonth());
+  const [selectedMonthIndex, setSelectedMonthIndex] = useState<number>(() =>
+    resolveDefaultMonthIndex(2027),
+  );
   const [expenseModalOpen, setExpenseModalOpen] = useState(false);
   const [expenseModalWeek, setExpenseModalWeek] = useState<WeekIndex | undefined>(undefined);
   const [actualModalOpen, setActualModalOpen] = useState(false);
@@ -41,6 +44,10 @@ export const App: React.FC = () => {
     actions,
   } = useBudgetStore(selectedMonthIndex, setSelectedMonthIndex, showToast);
 
+  useEffect(() => {
+    setSelectedMonthIndex(resolveDefaultMonthIndex(activeYear));
+  }, [activeYear]);
+
   const {
     syncConfig,
     isSyncing,
@@ -64,6 +71,10 @@ export const App: React.FC = () => {
     setExpenseModalWeek(week);
     setExpenseModalOpen(true);
   };
+
+  const timeline = getYearTimeline(activeYear);
+  const defaultActualMonthIndex =
+    timeline.phase === 'before' ? -1 : selectedMonthIndex;
 
   return (
     <>
@@ -105,6 +116,10 @@ export const App: React.FC = () => {
             onSelectMonth={setSelectedMonthIndex}
             onOpenAddExpense={openAddExpense}
             onOpenActualBalance={() => setActualModalOpen(true)}
+            onSwitchToCurrentYearWeekly={(curYear) => {
+              actions.openCalendarYear(curYear);
+              setActiveTab('weekly');
+            }}
             onLoadDemo={actions.loadDemo}
             onImportExcelClick={() => quickExcelRef.current?.click()}
           />
@@ -162,6 +177,7 @@ export const App: React.FC = () => {
       <AddExpenseModal
         open={expenseModalOpen}
         onClose={() => setExpenseModalOpen(false)}
+        activeYear={activeYear}
         defaultMonthIndex={selectedMonthIndex}
         defaultWeekIndex={expenseModalWeek}
         onAdd={actions.addExpense}
@@ -170,9 +186,17 @@ export const App: React.FC = () => {
       <ActualBalanceModal
         open={actualModalOpen}
         onClose={() => setActualModalOpen(false)}
+        year={activeYear}
+        startingBalance={summary.startingBalance}
         months={summary.months}
-        defaultMonthIndex={selectedMonthIndex}
-        onSave={(monthIndex, val) => actions.updateMonth(monthIndex, { actualBalance: val })}
+        defaultMonthIndex={defaultActualMonthIndex}
+        onSave={(monthIndex, val) => {
+          if (monthIndex === -1) {
+            actions.updateStartingBalance(val ?? 0);
+          } else {
+            actions.updateMonth(monthIndex, { actualBalance: val });
+          }
+        }}
       />
 
       <PairingQrModal

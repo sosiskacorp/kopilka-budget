@@ -3,6 +3,9 @@ import {
   computeWeeklyMonth,
   computeYearSummary,
   getCurrentWeekIndex,
+  getYearTimeline,
+  resolveDefaultMonthIndex,
+  resolveDefaultWeekIndex,
 } from '../budgetEngine';
 import { createYearPlan, ts } from '../factories';
 import type { CushionGoal, ExpenseEntry } from '../types';
@@ -143,5 +146,27 @@ describe('budgetEngine', () => {
     expect(getCurrentWeekIndex(21)).toBe(2);
     expect(getCurrentWeekIndex(22)).toBe(3);
     expect(getCurrentWeekIndex(31)).toBe(3);
+  });
+
+  it('resolves December 2026 vs 2027 plan timeline and default month/week accurately', () => {
+    const dec18_2026 = new Date(2026, 11, 18); // Dec 18, 2026
+    expect(resolveDefaultMonthIndex(2027, dec18_2026)).toBe(0); // January 2027
+    expect(resolveDefaultMonthIndex(2026, dec18_2026)).toBe(11); // December 2026
+    expect(resolveDefaultWeekIndex(2027, 0, dec18_2026)).toBe(0);
+    expect(resolveDefaultWeekIndex(2026, 11, dec18_2026)).toBe(2); // 15-21 Dec
+
+    const tl2027 = getYearTimeline(2027, dec18_2026);
+    expect(tl2027.phase).toBe('before');
+    expect(tl2027.daysUntilStart).toBe(14);
+    expect(tl2027.currentMonthLabel).toBe('декабрь 2026');
+
+    const jun10_2027 = new Date(2027, 5, 10);
+    expect(resolveDefaultMonthIndex(2027, jun10_2027)).toBe(5);
+    expect(resolveDefaultWeekIndex(2027, 5, jun10_2027)).toBe(1);
+    expect(getYearTimeline(2027, jun10_2027).phase).toBe('current');
+
+    const jan5_2028 = new Date(2028, 0, 5);
+    expect(resolveDefaultMonthIndex(2027, jan5_2028)).toBe(11);
+    expect(getYearTimeline(2027, jan5_2028).phase).toBe('after');
   });
 });

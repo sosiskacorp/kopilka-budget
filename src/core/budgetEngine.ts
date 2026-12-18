@@ -288,6 +288,56 @@ export function getCurrentWeekIndex(dayOfMonth: number): WeekIndex {
   return 3;
 }
 
+export function resolveDefaultMonthIndex(planYear: number, now = new Date()): number {
+  const curYear = now.getFullYear();
+  if (curYear < planYear) return 0;
+  if (curYear > planYear) return 11;
+  return now.getMonth();
+}
+
+export function resolveDefaultWeekIndex(
+  planYear: number,
+  monthIndex: number,
+  now = new Date(),
+): WeekIndex {
+  if (now.getFullYear() === planYear && now.getMonth() === monthIndex) {
+    return getCurrentWeekIndex(now.getDate());
+  }
+  return 0;
+}
+
+export interface YearTimeline {
+  phase: 'before' | 'current' | 'after';
+  daysUntilStart: number;
+  currentYear: number;
+  currentMonthIndex: number;
+  currentMonthLabel: string;
+}
+
+export function getYearTimeline(planYear: number, now = new Date()): YearTimeline {
+  const currentYear = now.getFullYear();
+  const currentMonthIndex = now.getMonth();
+  const currentMonthLabel = `${MONTH_NAMES_RU[currentMonthIndex].toLowerCase()} ${currentYear}`;
+
+  const phase: YearTimeline['phase'] =
+    currentYear < planYear ? 'before' : currentYear > planYear ? 'after' : 'current';
+
+  let daysUntilStart = 0;
+  if (phase === 'before') {
+    const todayMidnight = new Date(currentYear, currentMonthIndex, now.getDate()).getTime();
+    const jan1Midnight = new Date(planYear, 0, 1).getTime();
+    daysUntilStart = Math.max(0, Math.round((jan1Midnight - todayMidnight) / 86_400_000));
+  }
+
+  return {
+    phase,
+    daysUntilStart,
+    currentYear,
+    currentMonthIndex,
+    currentMonthLabel,
+  };
+}
+
 export function computeWeeklyMonth(
   plan: YearPlan,
   computedMonth: ComputedMonth,

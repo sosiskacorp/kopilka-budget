@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { MONTH_NAMES_RU, WEEK_LABELS_RU, getCurrentWeekIndex } from '../../core/budgetEngine';
+import { MONTH_NAMES_RU, WEEK_LABELS_RU, resolveDefaultWeekIndex } from '../../core/budgetEngine';
 import { parseOptionalNumber } from '../../core/numbers';
 import type { ExpenseCategory, WeekIndex } from '../../core/types';
 import { SegmentedControl } from '../ui';
@@ -8,6 +8,7 @@ import { AdaptiveModal } from './AdaptiveModal';
 interface AddExpenseModalProps {
   open: boolean;
   onClose: () => void;
+  activeYear: number;
   defaultMonthIndex: number;
   defaultWeekIndex?: WeekIndex;
   onAdd: (payload: {
@@ -22,6 +23,7 @@ interface AddExpenseModalProps {
 export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
   open,
   onClose,
+  activeYear,
   defaultMonthIndex,
   defaultWeekIndex,
   onAdd,
@@ -30,18 +32,18 @@ export const AddExpenseModal: React.FC<AddExpenseModalProps> = ({
   const [category, setCategory] = useState<ExpenseCategory>('needs');
   const [monthIndex, setMonthIndex] = useState(defaultMonthIndex);
   const [weekIndex, setWeekIndex] = useState<WeekIndex>(
-    defaultWeekIndex ?? getCurrentWeekIndex(new Date().getDate()),
+    defaultWeekIndex ?? resolveDefaultWeekIndex(activeYear, defaultMonthIndex),
   );
   const [title, setTitle] = useState('');
 
   useEffect(() => {
     if (open) {
       setMonthIndex(defaultMonthIndex);
-      setWeekIndex(defaultWeekIndex ?? getCurrentWeekIndex(new Date().getDate()));
+      setWeekIndex(defaultWeekIndex ?? resolveDefaultWeekIndex(activeYear, defaultMonthIndex));
       setAmount('');
       setTitle('');
     }
-  }, [open, defaultMonthIndex, defaultWeekIndex]);
+  }, [open, activeYear, defaultMonthIndex, defaultWeekIndex]);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();

@@ -63,6 +63,10 @@ async function run() {
 
     const bodyTextAfterImport = await page.locator('body').innerText();
     assert.ok(bodyTextAfterImport.includes('48'), 'Imported balance should appear on Overview');
+    assert.ok(
+      bodyTextAfterImport.includes('декабрь 2026') || bodyTextAfterImport.includes('Январь'),
+      'Pre-2027 calendar context banner should reflect December 2026',
+    );
 
     // Go to Weekly view & select Январь
     await page.getByRole('button', { name: 'Недели' }).click();
@@ -100,10 +104,18 @@ async function run() {
     assert.ok(planText.includes('74'), 'Feb forecast must cascade from 62000 to 74 000,00');
     assert.ok(planText.includes('В графике'), 'Jan status must update to В графике');
 
-    // Check Overview cushion flips to Выполнено
+    // Check Overview cushion flips to Выполнено & test switching to December 2026 weekly tracking
     await page.getByRole('button', { name: 'Обзор' }).click();
     const overviewText = await page.locator('body').innerText();
     assert.ok(overviewText.includes('Выполнено'), 'Mini-cushion (60k) must show Выполнено at 62k');
+
+    await page.getByRole('button', { name: /Траты/ }).click();
+    await page.waitForTimeout(200);
+    const decWeeklyText = await page.locator('body').innerText();
+    assert.ok(decWeeklyText.includes('Декабрь 2026'), 'Clicking current-month expenses should open December 2026');
+    // Switch back to 2027 for remaining assertions
+    await page.getByLabel('Активный год').selectOption('2027');
+    await page.waitForTimeout(150);
 
     // Switch to Dark mode in Settings
     await page.getByRole('button', { name: 'Настройки' }).click();

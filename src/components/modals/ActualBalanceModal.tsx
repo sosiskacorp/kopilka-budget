@@ -6,6 +6,8 @@ import { AdaptiveModal } from './AdaptiveModal';
 interface ActualBalanceModalProps {
   open: boolean;
   onClose: () => void;
+  year: number;
+  startingBalance: number;
   months: ComputedMonth[];
   defaultMonthIndex: number;
   onSave: (monthIndex: number, actualBalance: number | null) => void;
@@ -14,6 +16,8 @@ interface ActualBalanceModalProps {
 export const ActualBalanceModal: React.FC<ActualBalanceModalProps> = ({
   open,
   onClose,
+  year,
+  startingBalance,
   months,
   defaultMonthIndex,
   onSave,
@@ -24,15 +28,23 @@ export const ActualBalanceModal: React.FC<ActualBalanceModalProps> = ({
   useEffect(() => {
     if (open) {
       setMonthIndex(defaultMonthIndex);
-      const current = months[defaultMonthIndex]?.actualBalance;
-      setValue(current !== null && current !== undefined ? String(current) : '');
+      if (defaultMonthIndex === -1) {
+        setValue(String(startingBalance));
+      } else {
+        const current = months[defaultMonthIndex]?.actualBalance;
+        setValue(current !== null && current !== undefined ? String(current) : '');
+      }
     }
-  }, [open, defaultMonthIndex, months]);
+  }, [open, defaultMonthIndex, months, startingBalance]);
 
-  const selectedMonth = months[monthIndex];
+  const selectedMonth = monthIndex >= 0 ? months[monthIndex] : null;
 
   const handleMonthChange = (idx: number) => {
     setMonthIndex(idx);
+    if (idx === -1) {
+      setValue(String(startingBalance));
+      return;
+    }
     const cur = months[idx]?.actualBalance;
     setValue(cur !== null && cur !== undefined ? String(cur) : '');
   };
@@ -41,7 +53,11 @@ export const ActualBalanceModal: React.FC<ActualBalanceModalProps> = ({
     e.preventDefault();
     const trimmed = value.trim();
     if (!trimmed) {
-      onSave(monthIndex, null);
+      if (monthIndex === -1) {
+        onSave(-1, 0);
+      } else {
+        onSave(monthIndex, null);
+      }
       onClose();
       return;
     }
@@ -60,12 +76,15 @@ export const ActualBalanceModal: React.FC<ActualBalanceModalProps> = ({
         </p>
 
         <label className="field">
-          <span className="field-label">Месяц</span>
+          <span className="field-label">Период</span>
           <select
             className="input"
             value={monthIndex}
             onChange={(e) => handleMonthChange(Number(e.target.value))}
           >
+            <option value={-1}>
+              Декабрь {year - 1} (стартовый остаток: {formatRub(startingBalance, 2)})
+            </option>
             {months.map((m) => (
               <option key={m.monthIndex} value={m.monthIndex}>
                 {m.label} (прогноз: {formatRub(m.forecastBalance, 2)})
@@ -75,14 +94,24 @@ export const ActualBalanceModal: React.FC<ActualBalanceModalProps> = ({
         </label>
 
         <label className="field">
-          <span className="field-label">Реальный баланс, ₽ (оставь пустым, чтобы очистить)</span>
+          <span className="field-label">
+            {monthIndex === -1
+              ? `Стартовый баланс на конец ${year - 1} г., ₽`
+              : 'Реальный баланс, ₽ (оставь пустым, чтобы очистить)'}
+          </span>
           <input
             className="input num"
             type="number"
             inputMode="decimal"
             step="0.01"
             min="0"
-            placeholder={selectedMonth ? String(selectedMonth.forecastBalance) : '0'}
+            placeholder={
+              monthIndex === -1
+                ? String(startingBalance)
+                : selectedMonth
+                  ? String(selectedMonth.forecastBalance)
+                  : '0'
+            }
             value={value}
             onChange={(e) => setValue(e.target.value)}
             autoFocus

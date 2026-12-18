@@ -1,8 +1,12 @@
 import React from 'react';
-import { CheckCircle2, Coins, Plus, ShieldCheck, TrendingUp, Wallet } from 'lucide-react';
+import { CalendarClock, CheckCircle2, Coins, Plus, ShieldCheck, TrendingUp, Wallet } from 'lucide-react';
 import { KopilkaChart } from '../components/KopilkaChart';
 import { MonthSelect } from '../components/ui';
-import { MONTH_NAMES_RU, getCurrentWeekIndex } from '../core/budgetEngine';
+import {
+  MONTH_NAMES_RU,
+  getYearTimeline,
+  resolveDefaultWeekIndex,
+} from '../core/budgetEngine';
 import type { ComputedWeeklyMonth, YearlySummary } from '../core/budgetEngine';
 import { formatRub, formatSignedRub } from '../core/numbers';
 import type { WeekIndex } from '../core/types';
@@ -14,6 +18,7 @@ interface OverviewViewProps {
   onSelectMonth: (monthIndex: number) => void;
   onOpenAddExpense: (weekIndex?: WeekIndex) => void;
   onOpenActualBalance: () => void;
+  onSwitchToCurrentYearWeekly: (currentYear: number) => void;
   onLoadDemo: () => void;
   onImportExcelClick: () => void;
 }
@@ -25,17 +30,51 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
   onSelectMonth,
   onOpenAddExpense,
   onOpenActualBalance,
+  onSwitchToCurrentYearWeekly,
   onLoadDemo,
   onImportExcelClick,
 }) => {
-  const currentWeekIdx = getCurrentWeekIndex(new Date().getDate());
-  const currentWeek = weekly.weeks[currentWeekIdx];
+  const timeline = getYearTimeline(summary.year);
+  const activeWeekIdx = resolveDefaultWeekIndex(summary.year, selectedMonthIndex);
+  const currentWeek = weekly.weeks[activeWeekIdx];
   const currentMonth = summary.months[selectedMonthIndex];
+  const isCurrentCalendarMonth =
+    timeline.phase === 'current' && timeline.currentMonthIndex === selectedMonthIndex;
   const isEmptyTemplate =
     summary.totalIncome === 0 && summary.startingBalance === 0 && summary.filledMonthsCount === 0;
 
   return (
     <div className="stack">
+      {timeline.phase === 'before' && (
+        <div className="card row-between" style={{ borderLeft: '4px solid var(--status-success-fg)' }}>
+          <div className="row">
+            <CalendarClock size={18} color="var(--status-success-fg)" />
+            <div>
+              <div style={{ fontWeight: 700, fontSize: 14.5 }}>
+                Сейчас {timeline.currentMonthLabel} · до старта плана {summary.year} осталось{' '}
+                {timeline.daysUntilStart} дн.
+              </div>
+              <div className="muted" style={{ marginTop: 2 }}>
+                Можешь вести траты декабря {timeline.currentYear} или обновить стартовый остаток
+                копилки перед январём.
+              </div>
+            </div>
+          </div>
+          <div className="row">
+            <button type="button" className="btn btn-secondary btn-sm" onClick={onOpenActualBalance}>
+              Обновить старт ({timeline.currentMonthLabel.slice(0, 3)}. {timeline.currentYear})
+            </button>
+            <button
+              type="button"
+              className="btn btn-primary btn-sm"
+              onClick={() => onSwitchToCurrentYearWeekly(timeline.currentYear)}
+            >
+              Траты {timeline.currentMonthLabel}
+            </button>
+          </div>
+        </div>
+      )}
+
       {isEmptyTemplate && (
         <div className="card row-between" style={{ borderLeft: '4px solid var(--accent)' }}>
           <div>
@@ -115,7 +154,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
             <button
               type="button"
               className="btn btn-secondary"
-              onClick={() => onOpenAddExpense(currentWeekIdx)}
+              onClick={() => onOpenAddExpense(activeWeekIdx)}
             >
               <Plus size={16} />
               Записать трату
@@ -126,7 +165,9 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
         <div className="card stack-sm" style={{ gap: 12 }}>
           <div className="row-between">
             <div style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--text-secondary)' }}>
-              ТЕКУЩАЯ НЕДЕЛЯ · {currentWeek.shortLabel.toUpperCase()}
+              {isCurrentCalendarMonth
+                ? `ТЕКУЩАЯ НЕДЕЛЯ · ${currentWeek.shortLabel.toUpperCase()}`
+                : `НЕДЕЛЯ ПЛАНА · ${MONTH_NAMES_RU[selectedMonthIndex].toUpperCase()} (${currentWeek.shortLabel})`}
             </div>
             <MonthSelect
               ariaLabel="Выбранный месяц"
@@ -178,23 +219,31 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
           </div>
 
           <div
-            className="row-between"
+            className="stack-sm"
             style={{
               padding: '10px 12px',
               borderRadius: 'var(--radius-control)',
               background: 'var(--accent-soft)',
+              gap: 4,
             }}
           >
-            <div className="row">
-              <Coins size={16} color="var(--accent)" />
-              <span style={{ fontSize: 13, fontWeight: 600 }}>
-                Отложить в {MONTH_NAMES_RU[selectedMonthIndex]}:
-              </span>
+            <div className="row-between">
+              <div className="row">
+                <Coins size={16} color="var(--accent)" />
+                <span style={{ fontSize: 13, fontWeight: 600 }}>
+                  Отложить в {MONTH_NAMES_RU[selectedMonthIndex]}:
+                </span>
+              </div>
+              <div className="num" style={{ fontSize: 13, fontWeight: 700 }}>
+                с аванса {formatRub(currentMonth.saveFromAdvance)} · с ЗП{' '}
+                {formatRub(currentMonth.saveFromSalary)}
+              </div>
             </div>
-            <div className="num" style={{ fontSize: 13, fontWeight: 700 }}>
-              с аванса {formatRub(currentMonth.saveFromAdvance)} · с ЗП{' '}
-              {formatRub(currentMonth.saveFromSalary)}
-            </div>
+            {timeline.phase === 'before' && selectedMonthIndex === 0 && (
+              <div className="muted" style={{ fontSize: 11.5 }}>
+                Аванс за январь приходит в конце декабря
+              </div>
+            )}
           </div>
         </div>
       </div>

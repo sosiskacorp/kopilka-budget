@@ -95,9 +95,23 @@ export function updateMonth(
         : current.actualBalance,
     note: patch.note !== undefined ? ts(patch.note, deviceId, now) : current.note,
   };
+  const nextYears = { ...doc.years, [yearKey]: { ...plan, months } };
+
+  // Carry over December actual balance to next year's startingBalance if next year exists
+  if (monthIndex === 11 && typeof patch.actualBalance === 'number') {
+    const nextYearKey = String(year + 1);
+    const nextPlan = nextYears[nextYearKey];
+    if (nextPlan) {
+      nextYears[nextYearKey] = {
+        ...nextPlan,
+        startingBalance: ts(patch.actualBalance, deviceId, now),
+      };
+    }
+  }
+
   return {
     ...doc,
-    years: { ...doc.years, [yearKey]: { ...plan, months } },
+    years: nextYears,
   };
 }
 
@@ -230,6 +244,42 @@ export function setActiveYear(
   return { ...doc, activeYear: ts(year, deviceId, now) };
 }
 
+export function ensureYear(
+  doc: BudgetDocument,
+  deviceId: string,
+  targetYear: number,
+  options?: { startingBalance?: number },
+  now = Date.now(),
+): { doc: BudgetDocument; created: boolean } {
+  const key = String(targetYear);
+  if (doc.years[key]) {
+    return {
+      created: false,
+      doc: { ...doc, activeYear: ts(targetYear, deviceId, now) },
+    };
+  }
+
+  const refPlan = doc.years[String(doc.activeYear.value)] ?? Object.values(doc.years)[0];
+  const refMonth = refPlan?.months[0];
+  const newPlan = createYearPlan(targetYear, deviceId, {
+    startingBalance: options?.startingBalance ?? refPlan?.startingBalance.value ?? 0,
+    needsShare: refPlan?.needsShare.value ?? 0.5,
+    wantsShare: refPlan?.wantsShare.value ?? 0.3,
+    defaultAdvance: refMonth?.advance.value ?? 0,
+    defaultSalary: refMonth?.salary.value ?? 0,
+    updatedAt: now,
+  });
+
+  return {
+    created: true,
+    doc: {
+      ...doc,
+      activeYear: ts(targetYear, deviceId, now),
+      years: { ...doc.years, [key]: newPlan },
+    },
+  };
+}
+
 export function addNextYear(
   doc: BudgetDocument,
   deviceId: string,
@@ -239,21 +289,12 @@ export function addNextYear(
   const currentYear = doc.activeYear.value;
   const years = Object.keys(doc.years).map(Number);
   const nextYear = Math.max(...years, currentYear) + 1;
-  const prevPlan = doc.years[String(currentYear)];
-  const newPlan = createYearPlan(nextYear, deviceId, {
-    startingBalance: finalForecastBalance,
-    needsShare: prevPlan?.needsShare.value ?? 0.5,
-    wantsShare: prevPlan?.wantsShare.value ?? 0.3,
-    defaultAdvance: prevPlan?.months[11]?.advance.value ?? 0,
-    defaultSalary: prevPlan?.months[11]?.salary.value ?? 0,
-    updatedAt: now,
-  });
-  return {
+  const { doc: updated } = ensureYear(
+    doc,
+    deviceId,
     nextYear,
-    doc: {
-      ...doc,
-      activeYear: ts(nextYear, deviceId, now),
-      years: { ...doc.years, [String(nextYear)]: newPlan },
-    },
-  };
+    { startingBalance: finalForecastBalance },
+    now,
+  );
+  return { doc: updated, nextYear };
 }
