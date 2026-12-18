@@ -5,6 +5,7 @@ import type {
   CushionGoal,
   ExpenseCategory,
   ExpenseEntry,
+  ExpenseSubcategory,
   IncomeEntry,
   IncomeKind,
   WeekIndex,
@@ -15,6 +16,7 @@ export interface AddExpensePayload {
   monthIndex: number;
   weekIndex: WeekIndex;
   category: ExpenseCategory;
+  subcategory?: ExpenseSubcategory;
   amount: number;
   title: string;
   date?: string;
@@ -28,6 +30,8 @@ export interface AddIncomePayload {
   amount: number;
   title: string;
   date?: string;
+  forYear?: number;
+  forMonthIndex?: number;
   includeInBudget: boolean;
 }
 
@@ -58,6 +62,7 @@ export function addExpense(
     monthIndex: payload.monthIndex,
     weekIndex: payload.weekIndex,
     category: payload.category,
+    subcategory: payload.subcategory,
     amount: payload.amount,
     title: payload.title,
     date: payload.date ?? new Date(now).toISOString().slice(0, 10),
@@ -104,6 +109,8 @@ export function addIncome(
     amount: payload.amount,
     title: payload.title,
     date: payload.date ?? new Date(now).toISOString().slice(0, 10),
+    forYear: payload.forYear,
+    forMonthIndex: payload.forMonthIndex,
     includeInBudget: payload.includeInBudget,
     createdAt: now,
     updatedAt: now,

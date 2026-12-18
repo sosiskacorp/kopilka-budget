@@ -130,13 +130,37 @@ describe('budgetEngine', () => {
     };
 
     const weekly = computeWeeklyMonth(plan, summary.months[0], expenses, 0);
-    expect(weekly.weeks[0].needsLimit).toBe(7500);
-    expect(weekly.weeks[0].wantsLimit).toBe(4500);
+    // Payout-based split: 20k advance -> 10k needs / 2 = 5000, 6k wants / 2 = 3000 in weeks 1-2
+    expect(weekly.isSplitByPayouts).toBe(true);
+    expect(weekly.weeks[0].fundingSource).toBe('advance');
+    expect(weekly.weeks[0].needsLimit).toBe(5000);
+    expect(weekly.weeks[0].wantsLimit).toBe(3000);
     expect(weekly.weeks[0].actualNeeds).toBe(2500);
     expect(weekly.weeks[0].actualWants).toBe(500);
-    expect(weekly.weeks[0].remainingNeeds).toBe(5000);
-    expect(weekly.weeks[0].remainingWants).toBe(4000);
-    expect(weekly.weeks[0].remainingTotal).toBe(9000);
+    expect(weekly.weeks[0].remainingNeeds).toBe(2500);
+    expect(weekly.weeks[0].remainingWants).toBe(2500);
+    expect(weekly.weeks[0].remainingTotal).toBe(5000);
+    // Weeks 3-4 funded by 40k salary -> 20k needs / 2 = 10000, 12k wants / 2 = 6000
+    expect(weekly.weeks[2].fundingSource).toBe('salary');
+    expect(weekly.weeks[2].needsLimit).toBe(10000);
+    expect(weekly.weeks[2].wantsLimit).toBe(6000);
+    // Monthly totals always sum to 30000 + 18000 = 48000
+    expect(weekly.needsLimitTotal).toBe(30000);
+    expect(weekly.wantsLimitTotal).toBe(18000);
+  });
+
+  it('falls back to equal 4-week split when advance is 0', () => {
+    const plan = createYearPlan(2027, 'd1', {
+      startingBalance: 0,
+      defaultAdvance: 0,
+      defaultSalary: 60000,
+    });
+    const summary = computeYearSummary(plan, makeCushions());
+    const weekly = computeWeeklyMonth(plan, summary.months[0], {}, 0);
+    expect(weekly.isSplitByPayouts).toBe(false);
+    expect(weekly.weeks[0].fundingSource).toBe('equal');
+    expect(weekly.weeks[0].needsLimit).toBe(7500);
+    expect(weekly.weeks[0].wantsLimit).toBe(4500);
   });
 
   it('maps day of month to correct week index', () => {

@@ -77,11 +77,18 @@ async function run() {
 
     await page.getByRole('button', { name: 'Доход', exact: true }).first().click();
     const incDlg = page.getByRole('dialog');
+    // Check explicit "for which month" selector appears for Аванс
+    await incDlg.getByLabel('Категория дохода').selectOption('advance');
+    assert.ok(
+      await incDlg.getByLabel('За какой месяц выплата').isVisible(),
+      'Payroll income must ask which month it is earned for',
+    );
+    await incDlg.getByLabel('Категория дохода').selectOption('transfer');
     await incDlg.getByPlaceholder('Например, 1500').fill('5000');
     await incDlg.getByRole('button', { name: 'Сохранить доход' }).click();
     await page.waitForTimeout(200);
 
-    // Go to Weekly view & verify exact month lengths (Feb=28, Apr=30, Jan=31)
+    // Go to Weekly view & verify exact month lengths (Feb=28, Apr=30, Jan=31) & payout split
     await page.getByRole('button', { name: 'Недели' }).click();
     await page.getByLabel('Выбор месяца для недельного контроля').selectOption('1'); // Февраль
     assert.ok((await page.locator('body').innerText()).includes('22–28 число'), 'February 2027 must end on 28');
@@ -91,13 +98,18 @@ async function run() {
     await page.getByLabel('Выбор месяца для недельного контроля').selectOption('0'); // Январь
     const week1TextBefore = await page.locator('body').innerText();
     assert.ok(week1TextBefore.includes('22–31 число'), 'January 2027 must end on 31');
+    assert.ok(week1TextBefore.includes('+8'), 'Week 1 funded by 20k advance must start at +8 000 ₽');
 
-    // Add a 1500 ₽ expense to Needs in Week 1
+    // Add a 1500 ₽ expense & verify smart auto-suggestion for Пятёрочка -> Продукты -> Нужды
     await page.getByRole('button', { name: 'Трата', exact: true }).first().click();
     const dialog = page.getByRole('dialog');
     await dialog.getByPlaceholder('Например, 1500').fill('1500');
-    await dialog.getByPlaceholder(/Продукты/).fill('Тестовая покупка');
-    await dialog.getByLabel('Месяц').selectOption('0');
+    await dialog.getByPlaceholder(/Пятёрочка/).fill('Пятёрочка тестовая покупка');
+    assert.ok(
+      (await dialog.innerText()).includes('Продукты → Нужды'),
+      'Auto-suggestion must detect groceries -> Нужды',
+    );
+    await dialog.getByLabel('Месяц учёта').selectOption('0');
     await dialog.getByLabel('Неделя').selectOption('0');
     await dialog.getByRole('button', { name: 'Сохранить трату' }).click();
     await page.waitForTimeout(300);
@@ -112,7 +124,7 @@ async function run() {
     await page.getByRole('button', { name: 'Недели' }).click();
     await page.getByLabel('Выбор месяца для недельного контроля').selectOption('0');
     const persistedText = await page.locator('body').innerText();
-    assert.ok(persistedText.includes('Тестовая покупка'), 'Expense must persist after reload');
+    assert.ok(persistedText.includes('Пятёрочка тестовая покупка'), 'Expense must persist after reload');
     assert.ok(persistedText.includes('Перевод на карту'), 'Income must persist after reload');
 
     // Go to Yearly Plan, enter Jan actual balance 62000

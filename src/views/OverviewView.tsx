@@ -59,8 +59,8 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
 
   const paydayLabel =
     cardSummary.nextPayday.kind === 'advance'
-      ? `Аванс ${cardSummary.nextPayday.dateLabel}`
-      : `Зарплата ${cardSummary.nextPayday.dateLabel}`;
+      ? `Аванс за ${cardSummary.nextPayday.earnedMonthShort} · ${cardSummary.nextPayday.dateLabel}`
+      : `ЗП за ${cardSummary.nextPayday.earnedMonthShort} · ${cardSummary.nextPayday.dateLabel}`;
   const daysWord =
     cardSummary.nextPayday.daysUntil === 0
       ? 'сегодня'
@@ -340,8 +340,9 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
             </span>
           </div>
           <div className="num" style={{ fontSize: 13, fontWeight: 700 }}>
-            с аванса ({currentMonth.advancePaydayLabel}) {formatRub(currentMonth.saveFromAdvance)} · с
-            ЗП ({currentMonth.salaryPaydayLabel}) {formatRub(currentMonth.saveFromSalary)}
+            с аванса за {currentMonth.earnedMonthShort} ({currentMonth.advancePaydayLabel}){' '}
+            {formatRub(currentMonth.saveFromAdvance)} · с ЗП за {currentMonth.earnedMonthShort} (
+            {currentMonth.salaryPaydayLabel}) {formatRub(currentMonth.saveFromSalary)}
           </div>
         </div>
       </div>

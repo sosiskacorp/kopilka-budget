@@ -60,6 +60,15 @@ export interface MonthPaydays {
   salaryLabel: string;
 }
 
+export interface BudgetMonthPayoutContext {
+  earnedYear: number;
+  earnedMonthIndex: number;
+  earnedMonthLabel: string;
+  earnedMonthShort: string;
+  advanceDateLabel: string;
+  salaryDateLabel: string;
+}
+
 export interface NextPaydayInfo {
   kind: 'advance' | 'salary';
   date: Date;
@@ -67,6 +76,7 @@ export interface NextPaydayInfo {
   daysUntil: number;
   forYear: number;
   forMonthIndex: number;
+  earnedMonthShort: string;
 }
 
 export interface YearTimeline {
@@ -139,8 +149,9 @@ export function formatDayMonthRu(date: Date): string {
 }
 
 /**
- * Advance arrives on the 30th of the current month (or 28/29 in February).
- * Salary for that month arrives on the 15th of the following month.
+ * When earned in (year, monthIndex):
+ * - Advance arrives on the 30th of (year, monthIndex) (or 28/29 in Feb)
+ * - Salary arrives on the 15th of the next month
  */
 export function getMonthPaydays(year: number, monthIndex: number): MonthPaydays {
   const advanceDay = Math.min(30, getDaysInMonth(year, monthIndex));
@@ -157,6 +168,57 @@ export function getMonthPaydays(year: number, monthIndex: number): MonthPaydays 
   };
 }
 
+/**
+ * Cash-flow context for BUDGET month (year, monthIndex):
+ * Weeks 1-2 (1..14) are funded by the 30th advance of the previous month.
+ * Weeks 3-4 (15..end) are funded by the 15th salary of the current month.
+ * Both payouts are earned for the previous calendar month!
+ */
+export function getBudgetMonthPayoutContext(
+  year: number,
+  monthIndex: number,
+): BudgetMonthPayoutContext {
+  const earnedYear = monthIndex === 0 ? year - 1 : year;
+  const earnedMonthIndex = monthIndex === 0 ? 11 : monthIndex - 1;
+  const paydays = getMonthPaydays(earnedYear, earnedMonthIndex);
+
+  return {
+    earnedYear,
+    earnedMonthIndex,
+    earnedMonthLabel: `${MONTH_NAMES_RU[earnedMonthIndex]} ${earnedYear}`,
+    earnedMonthShort: `${MONTH_GENITIVE_RU[earnedMonthIndex]} ${earnedYear}`,
+    advanceDateLabel: paydays.advanceLabel,
+    salaryDateLabel: paydays.salaryLabel,
+  };
+}
+
+export function resolveDefaultPayrollMonth(
+  kind: 'advance' | 'salary',
+  dateIso: string,
+): {
+  forYear: number;
+  forMonthIndex: number;
+  targetBudgetYear: number;
+  targetBudgetMonthIndex: number;
+} {
+  const parsed = parseDateIso(dateIso);
+  const now = new Date();
+  const y = parsed?.year ?? now.getFullYear();
+  const m = parsed?.monthIndex ?? now.getMonth();
+
+  if (kind === 'advance') {
+    // Advance arriving at end of month M is earned for month M and funds M+1 weeks 1-2
+    const targetBudgetYear = m === 11 ? y + 1 : y;
+    const targetBudgetMonthIndex = (m + 1) % 12;
+    return { forYear: y, forMonthIndex: m, targetBudgetYear, targetBudgetMonthIndex };
+  }
+
+  // Salary arriving on ~15th of month M is earned for month M-1 and funds M weeks 3-4
+  const forYear = m === 0 ? y - 1 : y;
+  const forMonthIndex = m === 0 ? 11 : m - 1;
+  return { forYear, forMonthIndex, targetBudgetYear: y, targetBudgetMonthIndex: m };
+}
+
 export function getNextPayday(now = new Date()): NextPaydayInfo {
   const y = now.getFullYear();
   const m = now.getMonth();
@@ -167,27 +229,34 @@ export function getNextPayday(now = new Date()): NextPaydayInfo {
   const nextYear = m === 11 ? y + 1 : y;
   const nextMonth = (m + 1) % 12;
 
+  const advanceDate = new Date(y, m, Math.min(30, getDaysInMonth(y, m)));
+  const curSalaryDate = new Date(y, m, 15);
+  const nextSalaryDate = new Date(nextYear, nextMonth, 15);
+
   const candidates: Omit<NextPaydayInfo, 'daysUntil'>[] = [
     {
       kind: 'salary',
-      date: new Date(y, m, 15),
-      dateLabel: formatDayMonthRu(new Date(y, m, 15)),
+      date: curSalaryDate,
+      dateLabel: formatDayMonthRu(curSalaryDate),
       forYear: prevYear,
       forMonthIndex: prevMonth,
+      earnedMonthShort: MONTH_GENITIVE_RU[prevMonth],
     },
     {
       kind: 'advance',
-      date: new Date(y, m, Math.min(30, getDaysInMonth(y, m))),
-      dateLabel: formatDayMonthRu(new Date(y, m, Math.min(30, getDaysInMonth(y, m)))),
+      date: advanceDate,
+      dateLabel: formatDayMonthRu(advanceDate),
       forYear: y,
       forMonthIndex: m,
+      earnedMonthShort: MONTH_GENITIVE_RU[m],
     },
     {
       kind: 'salary',
-      date: new Date(nextYear, nextMonth, 15),
-      dateLabel: formatDayMonthRu(new Date(nextYear, nextMonth, 15)),
+      date: nextSalaryDate,
+      dateLabel: formatDayMonthRu(nextSalaryDate),
       forYear: y,
       forMonthIndex: m,
+      earnedMonthShort: MONTH_GENITIVE_RU[m],
     },
   ];
 
@@ -198,7 +267,6 @@ export function getNextPayday(now = new Date()): NextPaydayInfo {
     }
   }
 
-  // Fallback (e.g. Dec 31 -> Jan 15)
   const fallback = candidates[candidates.length - 1];
   return {
     ...fallback,

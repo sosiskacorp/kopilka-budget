@@ -1,26 +1,35 @@
 import React, { useEffect, useState } from 'react';
+import { Sparkles } from 'lucide-react';
 import {
+  MONTH_GENITIVE_RU,
   MONTH_NAMES_RU,
   formatDateIso,
   getDaysInMonth,
+  getMonthPaydays,
   getMonthWeekRanges,
   parseDateIso,
+  resolveDefaultPayrollMonth,
   resolveDefaultWeekIndex,
 } from '../../core/calendar';
+import {
+  EXPENSE_CATEGORIES,
+  INCOME_CATEGORIES,
+  getExpenseCategoryMeta,
+  getIncomeCategoryMeta,
+  suggestExpenseClassification,
+  suggestIncomeKind,
+} from '../../core/categories';
 import { parseOptionalNumber } from '../../core/numbers';
-import type { ExpenseCategory, IncomeKind, WeekIndex } from '../../core/types';
+import type {
+  ExpenseCategory,
+  ExpenseSubcategory,
+  IncomeKind,
+  WeekIndex,
+} from '../../core/types';
 import { SegmentedControl } from '../ui';
 import { AdaptiveModal } from './AdaptiveModal';
 
 export type TransactionMode = 'expense' | 'income';
-
-const INCOME_KIND_OPTIONS: { value: IncomeKind; label: string; defaultTitle: string; defaultBudget: boolean }[] = [
-  { value: 'transfer', label: 'Перевод от кого-то', defaultTitle: 'Перевод на карту', defaultBudget: true },
-  { value: 'cash_deposit', label: 'Пополнение наличными (банкомат)', defaultTitle: 'Наличные через банкомат', defaultBudget: false },
-  { value: 'advance', label: 'Аванс (30-е число)', defaultTitle: 'Аванс', defaultBudget: false },
-  { value: 'salary', label: 'Зарплата (15-е число)', defaultTitle: 'Зарплата', defaultBudget: false },
-  { value: 'other', label: 'Премия / возврат / прочее', defaultTitle: 'Доп. поступление', defaultBudget: true },
-];
 
 interface AddTransactionModalProps {
   open: boolean;
@@ -34,6 +43,7 @@ interface AddTransactionModalProps {
     monthIndex: number;
     weekIndex: WeekIndex;
     category: ExpenseCategory;
+    subcategory?: ExpenseSubcategory;
     amount: number;
     title: string;
     date: string;
@@ -46,6 +56,8 @@ interface AddTransactionModalProps {
     amount: number;
     title: string;
     date: string;
+    forYear?: number;
+    forMonthIndex?: number;
     includeInBudget: boolean;
   }) => void;
 }
@@ -63,8 +75,15 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
   const [mode, setMode] = useState<TransactionMode>(initialMode);
   const [amount, setAmount] = useState('');
   const [category, setCategory] = useState<ExpenseCategory>('needs');
+  const [subcategory, setSubcategory] = useState<ExpenseSubcategory>('groceries');
+  const [manualExpenseLock, setManualExpenseLock] = useState(false);
+
   const [incomeKind, setIncomeKind] = useState<IncomeKind>('transfer');
+  const [manualIncomeLock, setManualIncomeLock] = useState(false);
   const [includeInBudget, setIncludeInBudget] = useState(true);
+  const [forYear, setForYear] = useState(activeYear);
+  const [forMonthIndex, setForMonthIndex] = useState(defaultMonthIndex);
+
   const [monthIndex, setMonthIndex] = useState(defaultMonthIndex);
   const [weekIndex, setWeekIndex] = useState<WeekIndex>(
     defaultWeekIndex ?? resolveDefaultWeekIndex(activeYear, defaultMonthIndex),
@@ -76,23 +95,67 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
     if (!open) return;
     const now = new Date();
     const wk = defaultWeekIndex ?? resolveDefaultWeekIndex(activeYear, defaultMonthIndex, now);
-    const isSameCal =
-      now.getFullYear() === activeYear && now.getMonth() === defaultMonthIndex;
+    const isSameCal = now.getFullYear() === activeYear && now.getMonth() === defaultMonthIndex;
     const day = isSameCal
       ? now.getDate()
       : Math.min(wk * 7 + 1, getDaysInMonth(activeYear, defaultMonthIndex));
+    const iso = formatDateIso(activeYear, defaultMonthIndex, day);
+    const payroll = resolveDefaultPayrollMonth('advance', iso);
 
     setMode(initialMode);
     setMonthIndex(defaultMonthIndex);
     setWeekIndex(wk);
-    setDateStr(formatDateIso(activeYear, defaultMonthIndex, day));
+    setDateStr(iso);
     setAmount('');
     setTitle('');
+    setCategory('needs');
+    setSubcategory('groceries');
+    setManualExpenseLock(false);
     setIncomeKind('transfer');
+    setManualIncomeLock(false);
     setIncludeInBudget(true);
+    setForYear(payroll.forYear);
+    setForMonthIndex(payroll.forMonthIndex);
   }, [open, initialMode, activeYear, defaultMonthIndex, defaultWeekIndex]);
 
   const weekRanges = getMonthWeekRanges(activeYear, monthIndex);
+  const expenseSuggestion = mode === 'expense' ? suggestExpenseClassification(title) : null;
+  const incomeSuggestion = mode === 'income' ? suggestIncomeKind(title) : null;
+
+  const handleTitleChange = (val: string) => {
+    setTitle(val);
+    if (mode === 'expense' && !manualExpenseLock) {
+      const sug = suggestExpenseClassification(val);
+      if (sug) {
+        setSubcategory(sug.subcategory);
+        setCategory(sug.category);
+      }
+    } else if (mode === 'income' && !manualIncomeLock) {
+      const sugKind = suggestIncomeKind(val);
+      if (sugKind) {
+        applyIncomeKind(sugKind, false);
+      }
+    }
+  };
+
+  const applyIncomeKind = (kind: IncomeKind, markManual: boolean) => {
+    if (markManual) setManualIncomeLock(true);
+    setIncomeKind(kind);
+    const meta = getIncomeCategoryMeta(kind);
+    setIncludeInBudget(meta.defaultIncludeInBudget);
+    if (kind === 'advance' || kind === 'salary') {
+      const payroll = resolveDefaultPayrollMonth(kind, dateStr);
+      setForYear(payroll.forYear);
+      setForMonthIndex(payroll.forMonthIndex);
+    }
+  };
+
+  const handleSubcategoryChange = (sub: ExpenseSubcategory, markManual = true) => {
+    if (markManual) setManualExpenseLock(true);
+    setSubcategory(sub);
+    const meta = getExpenseCategoryMeta(sub);
+    if (meta) setCategory(meta.defaultCategory);
+  };
 
   const handleDateChange = (iso: string) => {
     setDateStr(iso);
@@ -101,6 +164,11 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
       setMonthIndex(parsed.monthIndex);
       setWeekIndex(parsed.weekIndex);
     }
+    if (incomeKind === 'advance' || incomeKind === 'salary') {
+      const payroll = resolveDefaultPayrollMonth(incomeKind, iso);
+      setForYear(payroll.forYear);
+      setForMonthIndex(payroll.forMonthIndex);
+    }
   };
 
   const handleMonthOrWeekChange = (nextMonth: number, nextWeek: WeekIndex) => {
@@ -108,12 +176,6 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
     setWeekIndex(nextWeek);
     const range = getMonthWeekRanges(activeYear, nextMonth)[nextWeek];
     setDateStr(formatDateIso(activeYear, nextMonth, range.startDay));
-  };
-
-  const handleKindChange = (kind: IncomeKind) => {
-    setIncomeKind(kind);
-    const meta = INCOME_KIND_OPTIONS.find((k) => k.value === kind);
-    if (meta) setIncludeInBudget(meta.defaultBudget);
   };
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -125,33 +187,49 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
     const txYear = parsedDate?.year ?? activeYear;
 
     if (mode === 'expense') {
+      const meta = getExpenseCategoryMeta(subcategory);
       onAddExpense({
         year: txYear,
         monthIndex,
         weekIndex,
         category,
+        subcategory,
         amount: num,
-        title: title.trim() || (category === 'needs' ? 'Нужды' : 'Желания'),
+        title: title.trim() || meta?.label || (category === 'needs' ? 'Нужды' : 'Желания'),
         date: dateStr || formatDateIso(activeYear, monthIndex, 1),
       });
     } else {
-      const meta = INCOME_KIND_OPTIONS.find((k) => k.value === incomeKind);
-      const isPlannedSalary = incomeKind === 'advance' || incomeKind === 'salary';
+      const meta = getIncomeCategoryMeta(incomeKind);
+      const isPayroll = Boolean(meta.isPayroll);
+      const monthLabel = `${MONTH_GENITIVE_RU[forMonthIndex]} ${forYear}`;
       onAddIncome({
         year: txYear,
         monthIndex,
         weekIndex,
         kind: incomeKind,
         amount: num,
-        title: title.trim() || meta?.defaultTitle || 'Поступление',
+        title:
+          title.trim() || (isPayroll ? `${meta.shortLabel} за ${monthLabel}` : meta.defaultTitle),
         date: dateStr || formatDateIso(activeYear, monthIndex, 1),
-        includeInBudget: isPlannedSalary ? false : includeInBudget,
+        forYear: isPayroll ? forYear : undefined,
+        forMonthIndex: isPayroll ? forMonthIndex : undefined,
+        includeInBudget: isPayroll ? false : includeInBudget,
       });
     }
     onClose();
   };
 
-  const isPlannedSalary = incomeKind === 'advance' || incomeKind === 'salary';
+  const incomeMeta = getIncomeCategoryMeta(incomeKind);
+  const isPayroll = Boolean(incomeMeta.isPayroll);
+  const payrollPaydays = isPayroll ? getMonthPaydays(forYear, forMonthIndex) : null;
+  const targetBudgetMonth = (forMonthIndex + 1) % 12;
+  const targetBudgetYear = forMonthIndex === 11 ? forYear + 1 : forYear;
+
+  const showManualSuggestionBtn =
+    mode === 'expense' &&
+    manualExpenseLock &&
+    expenseSuggestion &&
+    (expenseSuggestion.subcategory !== subcategory || expenseSuggestion.category !== category);
 
   return (
     <AdaptiveModal
@@ -159,7 +237,7 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
       onClose={onClose}
       title={mode === 'expense' ? 'Записать трату' : 'Записать доход'}
     >
-      <form onSubmit={handleSubmit} className="stack" style={{ gap: 14 }}>
+      <form onSubmit={handleSubmit} className="stack" style={{ gap: 13 }}>
         <SegmentedControl<TransactionMode>
           value={mode}
           onChange={setMode}
@@ -169,33 +247,6 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
             { value: 'income', label: 'Доход (+)' },
           ]}
         />
-
-        {mode === 'expense' ? (
-          <SegmentedControl
-            value={category}
-            onChange={setCategory}
-            fullWidth
-            options={[
-              { value: 'needs', label: 'Нужды (50%)' },
-              { value: 'wants', label: 'Желания (30%)' },
-            ]}
-          />
-        ) : (
-          <label className="field">
-            <span className="field-label">Источник поступления</span>
-            <select
-              className="input"
-              value={incomeKind}
-              onChange={(e) => handleKindChange(e.target.value as IncomeKind)}
-            >
-              {INCOME_KIND_OPTIONS.map((opt) => (
-                <option key={opt.value} value={opt.value}>
-                  {opt.label}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
 
         <label className="field">
           <span className="field-label">Сумма, ₽</span>
@@ -214,21 +265,149 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
         </label>
 
         <label className="field">
-          <span className="field-label">Комментарий (необязательно)</span>
+          <span className="field-label">Комментарий (подскажет категорию сам)</span>
           <input
             className="input"
             type="text"
             placeholder={
               mode === 'expense'
-                ? category === 'needs'
-                  ? 'Продукты, транспорт, связь...'
-                  : 'Кофе, кино, покупки...'
-                : 'От кого перевод / источник...'
+                ? 'Пятёрочка, кофе, метро, аптека, вайлдберриз...'
+                : 'Перевод от друга, банкомат, кэшбэк, аванс...'
             }
             value={title}
-            onChange={(e) => setTitle(e.target.value)}
+            onChange={(e) => handleTitleChange(e.target.value)}
           />
         </label>
+
+        {mode === 'expense' ? (
+          <>
+            {expenseSuggestion && !manualExpenseLock && (
+              <div className="pill pill-accent" style={{ alignSelf: 'flex-start' }}>
+                <Sparkles size={12} />
+                Авто: {expenseSuggestion.emoji} {expenseSuggestion.label} →{' '}
+                {expenseSuggestion.category === 'needs' ? 'Нужды (50%)' : 'Желания (30%)'}
+              </div>
+            )}
+
+            {showManualSuggestionBtn && expenseSuggestion && (
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                style={{ alignSelf: 'flex-start' }}
+                onClick={() => {
+                  setSubcategory(expenseSuggestion.subcategory);
+                  setCategory(expenseSuggestion.category);
+                  setManualExpenseLock(false);
+                }}
+              >
+                <Sparkles size={13} /> Предложить: {expenseSuggestion.emoji}{' '}
+                {expenseSuggestion.label} →{' '}
+                {expenseSuggestion.category === 'needs' ? 'Нужды' : 'Желания'}
+              </button>
+            )}
+
+            <label className="field">
+              <span className="field-label">Категория расхода</span>
+              <select
+                aria-label="Категория расхода"
+                className="input"
+                value={subcategory}
+                onChange={(e) => handleSubcategoryChange(e.target.value as ExpenseSubcategory)}
+              >
+                {EXPENSE_CATEGORIES.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.emoji} {c.label} ({c.defaultCategory === 'needs' ? 'Нужды' : 'Желания'})
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <SegmentedControl
+              value={category}
+              onChange={(val) => {
+                setManualExpenseLock(true);
+                setCategory(val);
+              }}
+              fullWidth
+              options={[
+                { value: 'needs', label: 'Нужды (50%)' },
+                { value: 'wants', label: 'Желания (30%)' },
+              ]}
+            />
+          </>
+        ) : (
+          <>
+            {incomeSuggestion && !manualIncomeLock && (
+              <div className="pill pill-accent" style={{ alignSelf: 'flex-start' }}>
+                <Sparkles size={12} />
+                Авто: {incomeMeta.emoji} {incomeMeta.shortLabel}
+              </div>
+            )}
+
+            <label className="field">
+              <span className="field-label">Категория дохода</span>
+              <select
+                aria-label="Категория дохода"
+                className="input"
+                value={incomeKind}
+                onChange={(e) => applyIncomeKind(e.target.value as IncomeKind, true)}
+              >
+                {INCOME_CATEGORIES.map((opt) => (
+                  <option key={opt.id} value={opt.id}>
+                    {opt.emoji} {opt.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            {isPayroll && payrollPaydays && (
+              <div
+                className="stack-sm"
+                style={{
+                  padding: '10px 12px',
+                  borderRadius: 'var(--radius-control)',
+                  background: 'var(--accent-soft)',
+                  gap: 8,
+                }}
+              >
+                <span className="field-label" style={{ color: 'var(--text-primary)' }}>
+                  За какой месяц эта выплата
+                </span>
+                <div className="grid-2" style={{ gap: 8 }}>
+                  <select
+                    aria-label="За какой месяц выплата"
+                    className="input"
+                    value={forMonthIndex}
+                    onChange={(e) => setForMonthIndex(Number(e.target.value))}
+                  >
+                    {MONTH_NAMES_RU.map((m, idx) => (
+                      <option key={m} value={idx}>
+                        {m}
+                      </option>
+                    ))}
+                  </select>
+                  <select
+                    aria-label="За какой год выплата"
+                    className="input"
+                    value={forYear}
+                    onChange={(e) => setForYear(Number(e.target.value))}
+                  >
+                    {[activeYear - 1, activeYear, activeYear + 1].map((y) => (
+                      <option key={y} value={y}>
+                        {y} г.
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="muted" style={{ fontSize: 12 }}>
+                  {incomeKind === 'advance'
+                    ? `Аванс за ${MONTH_NAMES_RU[forMonthIndex]} ${forYear} · приходит ${payrollPaydays.advanceLabel} на бюджет ${MONTH_GENITIVE_RU[targetBudgetMonth]} ${targetBudgetYear} (недели 1–2)`
+                    : `Зарплата за ${MONTH_NAMES_RU[forMonthIndex]} ${forYear} · приходит ${payrollPaydays.salaryLabel} на бюджет ${MONTH_GENITIVE_RU[targetBudgetMonth]} ${targetBudgetYear} (недели 3–4)`}
+                </div>
+              </div>
+            )}
+          </>
+        )}
 
         <div className="grid-3" style={{ gap: 8 }}>
           <label className="field">
@@ -242,7 +421,7 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
           </label>
 
           <label className="field">
-            <span className="field-label">Месяц</span>
+            <span className="field-label">Месяц учёта</span>
             <select
               className="input"
               value={monthIndex}
@@ -274,7 +453,7 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
           </label>
         </div>
 
-        {mode === 'income' && (
+        {mode === 'income' && !isPayroll && (
           <div
             style={{
               padding: '9px 11px',
@@ -283,24 +462,17 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
               fontSize: 12.5,
             }}
           >
-            {isPlannedSalary ? (
-              <span className="muted">
-                Баланс карты увеличится на эту сумму. Плановая зарплата/аванс в годовом плане не
-                задваивается.
+            <label className="row" style={{ gap: 8 }}>
+              <input
+                type="checkbox"
+                checked={includeInBudget}
+                onChange={(e) => setIncludeInBudget(e.target.checked)}
+              />
+              <span>
+                Учитывать в лимитах 50/30/20 месяца (сними галочку для внесения своей налички с
+                банкомата)
               </span>
-            ) : (
-              <label className="row" style={{ gap: 8 }}>
-                <input
-                  type="checkbox"
-                  checked={includeInBudget}
-                  onChange={(e) => setIncludeInBudget(e.target.checked)}
-                />
-                <span>
-                  Учитывать в лимитах 50/30/20 месяца (сними галочку для внесения своей налички с
-                  банкомата)
-                </span>
-              </label>
-            )}
+            </label>
           </div>
         )}
 

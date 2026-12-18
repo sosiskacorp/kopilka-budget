@@ -1,6 +1,7 @@
 import {
   MONTH_NAMES_RU,
   MONTH_SHORT_RU,
+  getBudgetMonthPayoutContext,
   getCurrentWeekIndex,
   getMonthPaydays,
   getMonthWeekRanges,
@@ -25,6 +26,7 @@ import type {
 export {
   MONTH_NAMES_RU,
   MONTH_SHORT_RU,
+  getBudgetMonthPayoutContext,
   getCurrentWeekIndex,
   getMonthPaydays,
   getMonthWeekRanges,
@@ -52,6 +54,8 @@ export interface ComputedMonth {
   savingsPlan: number;
   saveFromAdvance: number;
   saveFromSalary: number;
+  earnedMonthLabel: string;
+  earnedMonthShort: string;
   advancePaydayLabel: string;
   salaryPaydayLabel: string;
   prevBaseline: number;
@@ -95,10 +99,13 @@ export interface YearlySummary {
   cushions: CushionStatus[];
 }
 
+export type WeekFundingSource = 'advance' | 'salary' | 'equal';
+
 export interface ComputedWeek {
   weekIndex: WeekIndex;
   label: string;
   shortLabel: string;
+  fundingSource: WeekFundingSource;
   needsLimit: number;
   wantsLimit: number;
   manualNeeds: number;
@@ -118,6 +125,7 @@ export interface ComputedWeek {
 
 export interface ComputedWeeklyMonth {
   monthIndex: number;
+  isSplitByPayouts: boolean;
   needsLimitTotal: number;
   wantsLimitTotal: number;
   needsActualTotal: number;
@@ -193,7 +201,7 @@ export function computeYearSummary(
     const saveFromAdvance = round2(advance * savingsShare);
     const saveFromSalary = round2((salary + extra + loggedExtraIncome) * savingsShare);
 
-    const paydays = getMonthPaydays(plan.year, i);
+    const payoutCtx = getBudgetMonthPayoutContext(plan.year, i);
 
     const prevBaseline =
       i === 0
@@ -244,8 +252,10 @@ export function computeYearSummary(
       savingsPlan,
       saveFromAdvance,
       saveFromSalary,
-      advancePaydayLabel: paydays.advanceLabel,
-      salaryPaydayLabel: paydays.salaryLabel,
+      earnedMonthLabel: payoutCtx.earnedMonthLabel,
+      earnedMonthShort: payoutCtx.earnedMonthShort,
+      advancePaydayLabel: payoutCtx.advanceDateLabel,
+      salaryPaydayLabel: payoutCtx.salaryDateLabel,
       prevBaseline,
       forecastBalance,
       actualBalance: hasActual ? (actualBalance as number) : null,
@@ -308,8 +318,14 @@ export function computeWeeklyMonth(
   monthIndex: number,
   incomesRecord: Record<string, IncomeEntry> = {},
 ): ComputedWeeklyMonth {
-  const needsLimitPerWeek = round2(computedMonth.needsPlan / 4);
-  const wantsLimitPerWeek = round2(computedMonth.wantsPlan / 4);
+  const needsShare = plan.needsShare.value;
+  const wantsShare = plan.wantsShare.value;
+
+  const firstHalfIncome = computedMonth.advance;
+  const secondHalfIncome = round2(
+    computedMonth.salary + computedMonth.extra + computedMonth.loggedExtraIncome,
+  );
+  const isSplitByPayouts = firstHalfIncome > 0 && secondHalfIncome > 0;
 
   const monthExpenses = Object.values(expensesRecord)
     .filter((e) => !e.deleted && e.year === plan.year && e.monthIndex === monthIndex)
@@ -323,6 +339,22 @@ export function computeWeeklyMonth(
 
   const weeks: ComputedWeek[] = weekRanges.map((range) => {
     const weekIndex = range.weekIndex;
+    let fundingSource: WeekFundingSource = 'equal';
+    let needsLimit = round2(computedMonth.needsPlan / 4);
+    let wantsLimit = round2(computedMonth.wantsPlan / 4);
+
+    if (isSplitByPayouts) {
+      if (weekIndex < 2) {
+        fundingSource = 'advance';
+        needsLimit = round2((firstHalfIncome * needsShare) / 2);
+        wantsLimit = round2((firstHalfIncome * wantsShare) / 2);
+      } else {
+        fundingSource = 'salary';
+        needsLimit = round2((secondHalfIncome * needsShare) / 2);
+        wantsLimit = round2((secondHalfIncome * wantsShare) / 2);
+      }
+    }
+
     const manual = plan.weeks.find((w) => w.monthIndex === monthIndex && w.weekIndex === weekIndex);
     const manualNeeds = manual?.manualNeeds.value || 0;
     const manualWants = manual?.manualWants.value || 0;
@@ -341,18 +373,17 @@ export function computeWeeklyMonth(
 
     const actualNeeds = round2(manualNeeds + loggedNeeds);
     const actualWants = round2(manualWants + loggedWants);
-    const remainingNeeds = round2(needsLimitPerWeek - actualNeeds);
-    const remainingWants = round2(wantsLimitPerWeek - actualWants);
-    const remainingTotal = round2(
-      needsLimitPerWeek + wantsLimitPerWeek - (actualNeeds + actualWants),
-    );
+    const remainingNeeds = round2(needsLimit - actualNeeds);
+    const remainingWants = round2(wantsLimit - actualWants);
+    const remainingTotal = round2(needsLimit + wantsLimit - (actualNeeds + actualWants));
 
     return {
       weekIndex,
       label: range.label,
       shortLabel: range.shortLabel,
-      needsLimit: needsLimitPerWeek,
-      wantsLimit: wantsLimitPerWeek,
+      fundingSource,
+      needsLimit,
+      wantsLimit,
       manualNeeds,
       manualWants,
       loggedNeeds,
@@ -371,6 +402,7 @@ export function computeWeeklyMonth(
 
   return {
     monthIndex,
+    isSplitByPayouts,
     needsLimitTotal: round2(weeks.reduce((s, w) => s + w.needsLimit, 0)),
     wantsLimitTotal: round2(weeks.reduce((s, w) => s + w.wantsLimit, 0)),
     needsActualTotal: round2(weeks.reduce((s, w) => s + w.actualNeeds, 0)),

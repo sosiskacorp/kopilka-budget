@@ -39,6 +39,7 @@ import type {
   BudgetDocument,
   CushionGoal,
   ExpenseCategory,
+  ExpenseSubcategory,
   IncomeKind,
   WeekIndex,
 } from '../core/types';
@@ -123,6 +124,7 @@ export function useBudgetStore(
         monthIndex: number;
         weekIndex: WeekIndex;
         category: ExpenseCategory;
+        subcategory?: ExpenseSubcategory;
         amount: number;
         title: string;
         date?: string;
@@ -146,6 +148,8 @@ export function useBudgetStore(
         amount: number;
         title: string;
         date?: string;
+        forYear?: number;
+        forMonthIndex?: number;
         includeInBudget: boolean;
       }) => {
         const targetYear = payload.year ?? activeYear;

@@ -36,12 +36,28 @@ export interface WeekManualInputs {
 
 export type ExpenseCategory = 'needs' | 'wants';
 
+export type ExpenseSubcategory =
+  | 'groceries'
+  | 'transport'
+  | 'telecom'
+  | 'health'
+  | 'home'
+  | 'education'
+  | 'cafes'
+  | 'entertainment'
+  | 'shopping'
+  | 'gifts'
+  | 'sport'
+  | 'other_needs'
+  | 'other_wants';
+
 export interface ExpenseEntry {
   id: string;
   year: number;
   monthIndex: number; // 0..11
   weekIndex: WeekIndex;
   category: ExpenseCategory;
+  subcategory?: ExpenseSubcategory;
   amount: number;
   title: string;
   date: string; // YYYY-MM-DD
@@ -51,7 +67,16 @@ export interface ExpenseEntry {
   deleted?: boolean;
 }
 
-export type IncomeKind = 'advance' | 'salary' | 'transfer' | 'cash_deposit' | 'other';
+export type IncomeKind =
+  | 'advance'
+  | 'salary'
+  | 'transfer'
+  | 'cash_deposit'
+  | 'bonus'
+  | 'cashback'
+  | 'refund'
+  | 'gift'
+  | 'other';
 
 export interface IncomeEntry {
   id: string;
@@ -62,6 +87,8 @@ export interface IncomeEntry {
   amount: number;
   title: string;
   date: string; // YYYY-MM-DD
+  forYear?: number;
+  forMonthIndex?: number; // 0..11 (for which month advance/salary is earned)
   includeInBudget: boolean;
   createdAt?: number;
   updatedAt: number;

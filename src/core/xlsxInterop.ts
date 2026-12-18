@@ -192,7 +192,7 @@ export function exportToWorkbook(
 
   setSheetCell(ws, 'A10', `4. ПОМЕСЯЧНЫЙ ПЛАН И ФАКТ НА ${year} ГОД`);
   const headers = [
-    'Месяц', 'Аванс (30-е), ₽', 'Зарплата (15-е след.), ₽', 'Доп. доход, ₽', 'Итого доход, ₽',
+    'Месяц', 'Аванс (30-е пред. мес., за прошл.), ₽', 'ЗП (15-е тек. мес., за прошл.), ₽', 'Доп. доход, ₽', 'Итого доход, ₽',
     'Нужды — План, ₽', 'Желания — План, ₽', 'Копилка — План, ₽',
     'Отложить с аванса, ₽', 'Отложить с ЗП, ₽', 'Прогноз остатка копилки, ₽',
     'Факт остатка Инвесткопилки, ₽', 'Прирост за мес., ₽', 'Разница Факт vs План, ₽',
@@ -302,9 +302,19 @@ export function exportToWorkbook(
   weekly.weeks.forEach((w, idx) => {
     const r = 5 + idx;
     setSheetCell(ws2, `A${r}`, weekRanges[idx].label);
-    setSheetCell(ws2, `B${r}`, w.needsLimit, { f: `'${sheetName}'!F${monthRow}/4`, z: '#,##0' });
+    const needsFormula = weekly.isSplitByPayouts
+      ? idx < 2
+        ? `('${sheetName}'!B${monthRow}*'${sheetName}'!$C$6)/2`
+        : `(('${sheetName}'!C${monthRow}+'${sheetName}'!D${monthRow})*'${sheetName}'!$C$6)/2`
+      : `'${sheetName}'!F${monthRow}/4`;
+    const wantsFormula = weekly.isSplitByPayouts
+      ? idx < 2
+        ? `('${sheetName}'!B${monthRow}*'${sheetName}'!$C$7)/2`
+        : `(('${sheetName}'!C${monthRow}+'${sheetName}'!D${monthRow})*'${sheetName}'!$C$7)/2`
+      : `'${sheetName}'!G${monthRow}/4`;
+    setSheetCell(ws2, `B${r}`, w.needsLimit, { f: needsFormula, z: '#,##0' });
     setSheetCell(ws2, `C${r}`, w.actualNeeds, { z: '#,##0' });
-    setSheetCell(ws2, `D${r}`, w.wantsLimit, { f: `'${sheetName}'!G${monthRow}/4`, z: '#,##0' });
+    setSheetCell(ws2, `D${r}`, w.wantsLimit, { f: wantsFormula, z: '#,##0' });
     setSheetCell(ws2, `E${r}`, w.actualWants, { z: '#,##0' });
     setSheetCell(ws2, `F${r}`, w.remainingTotal, {
       f: `(B${r}+D${r})-(C${r}+E${r})`,

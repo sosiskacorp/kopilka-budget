@@ -1,19 +1,12 @@
 import React from 'react';
 import { ArrowDownLeft, Plus, Trash2 } from 'lucide-react';
 import { MonthSelect } from '../components/ui';
-import { MONTH_NAMES_RU } from '../core/budgetEngine';
+import { MONTH_GENITIVE_RU, MONTH_NAMES_RU } from '../core/calendar';
+import { getExpenseCategoryMeta, getIncomeCategoryMeta } from '../core/categories';
 import type { ComputedWeeklyMonth, YearlySummary } from '../core/budgetEngine';
 import type { WeekManualPatch } from '../core/documentActions';
 import { formatRub, formatSignedRub, parsePositiveNumber } from '../core/numbers';
-import type { IncomeKind, WeekIndex } from '../core/types';
-
-const INCOME_KIND_BADGE: Record<IncomeKind, string> = {
-  transfer: 'Перевод',
-  cash_deposit: 'Банкомат',
-  advance: 'Аванс',
-  salary: 'Зарплата',
-  other: 'Доход',
-};
+import type { WeekIndex } from '../core/types';
 
 interface WeeklyViewProps {
   summary: YearlySummary;
@@ -47,6 +40,8 @@ export const WeeklyView: React.FC<WeeklyViewProps> = ({
           </div>
           <div className="num muted" style={{ marginTop: 2 }}>
             Лимит месяца: Нужды {formatRub(month.needsPlan)} · Желания {formatRub(month.wantsPlan)}
+            {weekly.isSplitByPayouts &&
+              ` (1–14: от аванса ${formatRub(month.advance)}, 15+: от ЗП ${formatRub(month.salary + month.extra + month.loggedExtraIncome)})`}
           </div>
         </div>
 
@@ -86,10 +81,20 @@ export const WeeklyView: React.FC<WeeklyViewProps> = ({
                 ? 'pill-neutral'
                 : 'pill-danger';
 
+          const fundingBadge =
+            w.fundingSource === 'advance'
+              ? `Аванс (${month.advancePaydayLabel})`
+              : w.fundingSource === 'salary'
+                ? `ЗП (${month.salaryPaydayLabel})`
+                : null;
+
           return (
             <div key={w.weekIndex} className="card stack-sm" style={{ gap: 12 }}>
               <div className="row-between">
-                <div style={{ fontWeight: 700, fontSize: 15 }}>{w.label}</div>
+                <div className="row" style={{ gap: 6 }}>
+                  <div style={{ fontWeight: 700, fontSize: 15 }}>{w.label}</div>
+                  {fundingBadge && <span className="pill pill-neutral">{fundingBadge}</span>}
+                </div>
                 <span className={`pill num ${totalColor}`}>
                   Остаток: {formatSignedRub(w.remainingTotal)}
                 </span>
@@ -204,72 +209,86 @@ export const WeeklyView: React.FC<WeeklyViewProps> = ({
                   className="stack-sm"
                   style={{ borderTop: '1px solid var(--separator)', paddingTop: 8, gap: 6 }}
                 >
-                  {w.incomes.map((inc) => (
-                    <div key={inc.id} className="row-between" style={{ fontSize: 13 }}>
-                      <div className="row" style={{ minWidth: 0, flexWrap: 'nowrap' }}>
-                        <span className="pill pill-success">{INCOME_KIND_BADGE[inc.kind]}</span>
-                        <span
-                          style={{
-                            overflow: 'hidden',
-                            textOverflow: 'ellipsis',
-                            whiteSpace: 'nowrap',
-                          }}
-                        >
-                          {inc.title}
-                        </span>
+                  {w.incomes.map((inc) => {
+                    const meta = getIncomeCategoryMeta(inc.kind);
+                    const forLabel =
+                      inc.forMonthIndex !== undefined && inc.forYear !== undefined
+                        ? `за ${MONTH_GENITIVE_RU[inc.forMonthIndex]} ${inc.forYear}`
+                        : null;
+                    return (
+                      <div key={inc.id} className="row-between" style={{ fontSize: 13 }}>
+                        <div className="row" style={{ minWidth: 0, flexWrap: 'nowrap' }}>
+                          <span className="pill pill-success">
+                            {meta.emoji} {meta.shortLabel}
+                          </span>
+                          <span
+                            style={{
+                              overflow: 'hidden',
+                              textOverflow: 'ellipsis',
+                              whiteSpace: 'nowrap',
+                            }}
+                          >
+                            {inc.title}
+                            {forLabel && !inc.title.includes(forLabel) ? ` (${forLabel})` : ''}
+                          </span>
+                        </div>
+                        <div className="row" style={{ flexWrap: 'nowrap' }}>
+                          <span
+                            className="num"
+                            style={{ fontWeight: 700, color: 'var(--status-success-fg)' }}
+                          >
+                            +{formatRub(inc.amount)}
+                          </span>
+                          <button
+                            type="button"
+                            className="btn btn-ghost btn-sm"
+                            aria-label={`Удалить ${inc.title}`}
+                            onClick={() => onDeleteIncome(inc.id)}
+                          >
+                            <Trash2 size={14} />
+                          </button>
+                        </div>
                       </div>
-                      <div className="row" style={{ flexWrap: 'nowrap' }}>
-                        <span
-                          className="num"
-                          style={{ fontWeight: 700, color: 'var(--status-success-fg)' }}
-                        >
-                          +{formatRub(inc.amount)}
-                        </span>
-                        <button
-                          type="button"
-                          className="btn btn-ghost btn-sm"
-                          aria-label={`Удалить ${inc.title}`}
-                          onClick={() => onDeleteIncome(inc.id)}
-                        >
-                          <Trash2 size={14} />
-                        </button>
-                      </div>
-                    </div>
-                  ))}
+                    );
+                  })}
 
-                  {w.entries.map((entry) => (
-                    <div key={entry.id} className="row-between" style={{ fontSize: 13 }}>
-                      <div className="row" style={{ minWidth: 0, flexWrap: 'nowrap' }}>
-                        <span
-                          className={`pill ${entry.category === 'needs' ? 'pill-accent' : 'pill-warn'}`}
-                        >
-                          {entry.category === 'needs' ? 'Нужды' : 'Желания'}
-                        </span>
-                        <span
-                          style={{
-                            overflow: 'hidden',
-                            textOverflow: 'ellipsis',
-                            whiteSpace: 'nowrap',
-                          }}
-                        >
-                          {entry.title}
-                        </span>
+                  {w.entries.map((entry) => {
+                    const subMeta = getExpenseCategoryMeta(entry.subcategory);
+                    const bucketLabel = entry.category === 'needs' ? 'Нужды' : 'Желания';
+                    return (
+                      <div key={entry.id} className="row-between" style={{ fontSize: 13 }}>
+                        <div className="row" style={{ minWidth: 0, flexWrap: 'nowrap' }}>
+                          <span
+                            className={`pill ${entry.category === 'needs' ? 'pill-accent' : 'pill-warn'}`}
+                          >
+                            {subMeta ? `${subMeta.emoji} ${subMeta.label}` : bucketLabel}
+                          </span>
+                          <span
+                            style={{
+                              overflow: 'hidden',
+                              textOverflow: 'ellipsis',
+                              whiteSpace: 'nowrap',
+                            }}
+                          >
+                            {entry.title}
+                          </span>
+                        </div>
+                        <div className="row" style={{ flexWrap: 'nowrap' }}>
+                          <span className="num" style={{ fontWeight: 600 }}>
+                            −{formatRub(entry.amount)}
+                          </span>
+                          <button
+                            type="button"
+                            className="btn btn-ghost btn-sm"
+                            aria-label={`Удалить ${entry.title}`}
+                            onClick={() => onDeleteExpense(entry.id)}
+                          >
+                            <Trash2 size={14} />
+                          </button>
+                        </div>
                       </div>
-                      <div className="row" style={{ flexWrap: 'nowrap' }}>
-                        <span className="num" style={{ fontWeight: 600 }}>
-                          −{formatRub(entry.amount)}
-                        </span>
-                        <button
-                          type="button"
-                          className="btn btn-ghost btn-sm"
-                          aria-label={`Удалить ${entry.title}`}
-                          onClick={() => onDeleteExpense(entry.id)}
-                        >
-                          <Trash2 size={14} />
-                        </button>
-                      </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
             </div>

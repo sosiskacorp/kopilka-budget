@@ -50,9 +50,14 @@ export const EditMonthModal: React.FC<EditMonthModalProps> = ({
   return (
     <AdaptiveModal open={open} onClose={onClose} title={month.label}>
       <form onSubmit={handleSubmit} className="stack-sm" style={{ gap: 12 }}>
+        <div className="muted" style={{ fontSize: 12 }}>
+          Выплаты на бюджет этого месяца (заработаны за <strong>{month.earnedMonthLabel}</strong>):
+        </div>
         <div className="grid-2" style={{ gap: 10 }}>
           <label className="field">
-            <span className="field-label">Аванс, ₽</span>
+            <span className="field-label">
+              Аванс за {month.earnedMonthShort} (приход {month.advancePaydayLabel}), ₽
+            </span>
             <input
               className="input num"
               type="number"
@@ -62,7 +67,9 @@ export const EditMonthModal: React.FC<EditMonthModalProps> = ({
             />
           </label>
           <label className="field">
-            <span className="field-label">Зарплата, ₽</span>
+            <span className="field-label">
+              Зарплата за {month.earnedMonthShort} (приход {month.salaryPaydayLabel}), ₽
+            </span>
             <input
               className="input num"
               type="number"

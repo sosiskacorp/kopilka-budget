@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import {
   formatDateIso,
+  getBudgetMonthPayoutContext,
   getDaysInMonth,
   getMonthPaydays,
   getMonthWeekRanges,
   getNextPayday,
   parseDateIso,
+  resolveDefaultPayrollMonth,
 } from '../calendar';
 
 describe('calendar helpers', () => {
@@ -68,5 +70,31 @@ describe('calendar helpers', () => {
     expect(jan10.kind).toBe('salary');
     expect(jan10.dateLabel).toBe('15 янв.');
     expect(jan10.daysUntil).toBe(5);
+    expect(jan10.earnedMonthShort).toBe('дек.');
+  });
+
+  it('resolves earned month context for budget months and payroll transactions', () => {
+    const jan2027Ctx = getBudgetMonthPayoutContext(2027, 0);
+    expect(jan2027Ctx.earnedMonthLabel).toBe('Декабрь 2026');
+    expect(jan2027Ctx.advanceDateLabel).toBe('30 дек.');
+    expect(jan2027Ctx.salaryDateLabel).toBe('15 янв.');
+
+    const mar2027Ctx = getBudgetMonthPayoutContext(2027, 2);
+    expect(mar2027Ctx.earnedMonthLabel).toBe('Февраль 2027');
+    expect(mar2027Ctx.advanceDateLabel).toBe('28 фев.');
+    expect(mar2027Ctx.salaryDateLabel).toBe('15 мар.');
+
+    expect(resolveDefaultPayrollMonth('advance', '2026-12-30')).toEqual({
+      forYear: 2026,
+      forMonthIndex: 11,
+      targetBudgetYear: 2027,
+      targetBudgetMonthIndex: 0,
+    });
+    expect(resolveDefaultPayrollMonth('salary', '2027-01-15')).toEqual({
+      forYear: 2026,
+      forMonthIndex: 11,
+      targetBudgetYear: 2027,
+      targetBudgetMonthIndex: 0,
+    });
   });
 });

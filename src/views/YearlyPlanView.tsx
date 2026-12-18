@@ -106,8 +106,8 @@ export const YearlyPlanView: React.FC<YearlyPlanViewProps> = ({
               <thead>
                 <tr>
                   <th>Месяц</th>
-                  <th>Аванс (30-е), ₽</th>
-                  <th>Зарплата (15-е след.), ₽</th>
+                  <th>Аванс (30-е пред., за прошл.), ₽</th>
+                  <th>ЗП (15-е тек., за прошл.), ₽</th>
                   <th>Доп. доход, ₽</th>
                   <th>Итого доход</th>
                   <th>Нужды ({Math.round(summary.needsShare * 100)}%)</th>
@@ -128,6 +128,9 @@ export const YearlyPlanView: React.FC<YearlyPlanViewProps> = ({
                   <tr key={m.monthIndex}>
                     <td>
                       <strong>{m.label}</strong>
+                      <div style={{ fontSize: 10.5, color: 'var(--text-tertiary)', fontWeight: 400 }}>
+                        выплаты за {m.earnedMonthShort}
+                      </div>
                     </td>
                     <td className="cell-input">
                       <input
