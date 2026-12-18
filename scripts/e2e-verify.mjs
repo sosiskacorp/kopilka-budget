@@ -202,6 +202,16 @@ async function run() {
     const tabBarVisible = await iosPage.locator('.ios-tabbar').isVisible();
     assert.ok(tabBarVisible, 'iOS bottom Tab Bar must be visible');
 
+    // Add an expense with a long realistic bank title to stress-test row wrapping
+    await iosPage.locator('.ios-tabbar').getByRole('button', { name: 'Недели' }).click();
+    await iosPage.locator('.ios-navbar').getByRole('button', { name: 'Трата' }).click();
+    await iosPage.getByPlaceholder('Например, 1500').fill('45');
+    await iosPage
+      .getByPlaceholder(/Пятёрочка/)
+      .fill('Оплата в PROEZD NOVOSIBIRSK_TPP длинное банковское описание операции');
+    await iosPage.getByRole('button', { name: 'Сохранить трату' }).click();
+    await iosPage.waitForTimeout(300);
+
     for (const tabName of ['Обзор', 'Недели', 'План', 'Настройки']) {
       await iosPage.locator('.ios-tabbar').getByRole('button', { name: tabName }).click();
       await iosPage.waitForTimeout(150);
@@ -209,6 +219,23 @@ async function run() {
         () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
       );
       assert.equal(overflow, false, `iOS tab "${tabName}" must not have horizontal overflow`);
+      const clipped = await iosPage.evaluate(() => {
+        const vw = window.innerWidth;
+        return Array.from(document.querySelectorAll('.ios-content .card, .ios-content .btn'))
+          .filter((el) => {
+            const r = el.getBoundingClientRect();
+            if (r.width === 0 || r.height === 0) return false;
+            // ignore elements inside intentionally scrollable containers (e.g. data grid)
+            if (el.closest('.datagrid-wrap')) return false;
+            return r.right > vw + 1;
+          })
+          .map((el) => `${el.className}: ${(el.textContent || '').trim().slice(0, 40)}`);
+      });
+      assert.equal(
+        clipped.length,
+        0,
+        `iOS tab "${tabName}" has elements clipped past the screen edge: ${clipped.join(' | ')}`,
+      );
     }
 
     // Open iOS Bottom Sheet & save expense

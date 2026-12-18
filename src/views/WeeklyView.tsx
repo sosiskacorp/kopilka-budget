@@ -20,6 +20,11 @@ interface WeeklyViewProps {
   onUpdateWeekManual: (monthIndex: number, weekIndex: WeekIndex, patch: WeekManualPatch) => void;
 }
 
+function shortDate(iso: string): string {
+  const m = iso.match(/^\d{4}-(\d{2})-(\d{2})$/);
+  return m ? `${m[2]}.${m[1]}` : iso;
+}
+
 export const WeeklyView: React.FC<WeeklyViewProps> = ({
   summary,
   weekly,
@@ -178,9 +183,10 @@ export const WeeklyView: React.FC<WeeklyViewProps> = ({
                 </label>
               </div>
 
-              <div className="row" style={{ flexWrap: 'nowrap' }}>
+              <div className="row" style={{ flexWrap: 'wrap', gap: 8 }}>
                 <input
                   className="input"
+                  style={{ flex: '1 1 160px', minWidth: 0, width: 'auto' }}
                   type="text"
                   placeholder="Комментарий к неделе..."
                   value={w.comment}
@@ -190,20 +196,22 @@ export const WeeklyView: React.FC<WeeklyViewProps> = ({
                     })
                   }
                 />
-                <button
-                  type="button"
-                  className="btn btn-secondary btn-sm"
-                  onClick={() => onOpenAddTransaction('income', w.weekIndex)}
-                >
-                  <Plus size={14} /> Доход
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-secondary btn-sm"
-                  onClick={() => onOpenAddTransaction('expense', w.weekIndex)}
-                >
-                  <Plus size={14} /> Чек
-                </button>
+                <div className="row" style={{ flexShrink: 0, gap: 6, flexWrap: 'nowrap' }}>
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    onClick={() => onOpenAddTransaction('income', w.weekIndex)}
+                  >
+                    <Plus size={14} /> Доход
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    onClick={() => onOpenAddTransaction('expense', w.weekIndex)}
+                  >
+                    <Plus size={14} /> Чек
+                  </button>
+                </div>
               </div>
 
               {(w.entries.length > 0 || w.incomes.length > 0 || w.savingsTransfers.length > 0) && (
@@ -212,22 +220,19 @@ export const WeeklyView: React.FC<WeeklyViewProps> = ({
                   style={{ borderTop: '1px solid var(--separator)', paddingTop: 8, gap: 6 }}
                 >
                   {w.savingsTransfers.map((tr) => (
-                    <div key={tr.id} className="row-between" style={{ fontSize: 13 }}>
-                      <div className="row" style={{ minWidth: 0, flexWrap: 'nowrap' }}>
-                        <span className="pill pill-neutral">
-                          {tr.direction === 'to_kopilka' ? '🏦 В копилку' : '↩️ Из копилки'}
-                        </span>
-                        <span
-                          style={{
-                            overflow: 'hidden',
-                            textOverflow: 'ellipsis',
-                            whiteSpace: 'nowrap',
-                          }}
-                        >
+                    <div key={tr.id} className="tx-row">
+                      <div className="tx-row-main">
+                        <div className="tx-row-title" title={tr.title}>
                           {tr.title}
-                        </span>
+                        </div>
+                        <div className="tx-row-meta">
+                          <span className="pill pill-neutral">
+                            {tr.direction === 'to_kopilka' ? '🏦 В копилку' : '↩️ Из копилки'}
+                          </span>
+                          <span className="num">{shortDate(tr.date)}</span>
+                        </div>
                       </div>
-                      <div className="row" style={{ flexWrap: 'nowrap' }}>
+                      <div className="tx-row-actions">
                         <span className="num" style={{ fontWeight: 600 }}>
                           {tr.direction === 'to_kopilka' ? '→ ' : '← '}
                           {formatRub(tr.amount)}
@@ -249,24 +254,21 @@ export const WeeklyView: React.FC<WeeklyViewProps> = ({
                       inc.forMonthIndex !== undefined && inc.forYear !== undefined
                         ? `за ${MONTH_GENITIVE_RU[inc.forMonthIndex]} ${inc.forYear}`
                         : null;
+                    const fullTitle = `${inc.title}${forLabel && !inc.title.includes(forLabel) ? ` (${forLabel})` : ''}`;
                     return (
-                      <div key={inc.id} className="row-between" style={{ fontSize: 13 }}>
-                        <div className="row" style={{ minWidth: 0, flexWrap: 'nowrap' }}>
-                          <span className="pill pill-success">
-                            {meta.emoji} {meta.shortLabel}
-                          </span>
-                          <span
-                            style={{
-                              overflow: 'hidden',
-                              textOverflow: 'ellipsis',
-                              whiteSpace: 'nowrap',
-                            }}
-                          >
-                            {inc.title}
-                            {forLabel && !inc.title.includes(forLabel) ? ` (${forLabel})` : ''}
-                          </span>
+                      <div key={inc.id} className="tx-row">
+                        <div className="tx-row-main">
+                          <div className="tx-row-title" title={fullTitle}>
+                            {fullTitle}
+                          </div>
+                          <div className="tx-row-meta">
+                            <span className="pill pill-success">
+                              {meta.emoji} {meta.shortLabel}
+                            </span>
+                            <span className="num">{shortDate(inc.date)}</span>
+                          </div>
                         </div>
-                        <div className="row" style={{ flexWrap: 'nowrap' }}>
+                        <div className="tx-row-actions">
                           <span
                             className="num"
                             style={{ fontWeight: 700, color: 'var(--status-success-fg)' }}
@@ -290,24 +292,21 @@ export const WeeklyView: React.FC<WeeklyViewProps> = ({
                     const subMeta = getExpenseCategoryMeta(entry.subcategory);
                     const bucketLabel = entry.category === 'needs' ? 'Нужды' : 'Желания';
                     return (
-                      <div key={entry.id} className="row-between" style={{ fontSize: 13 }}>
-                        <div className="row" style={{ minWidth: 0, flexWrap: 'nowrap' }}>
-                          <span
-                            className={`pill ${entry.category === 'needs' ? 'pill-accent' : 'pill-warn'}`}
-                          >
-                            {subMeta ? `${subMeta.emoji} ${subMeta.label}` : bucketLabel}
-                          </span>
-                          <span
-                            style={{
-                              overflow: 'hidden',
-                              textOverflow: 'ellipsis',
-                              whiteSpace: 'nowrap',
-                            }}
-                          >
+                      <div key={entry.id} className="tx-row">
+                        <div className="tx-row-main">
+                          <div className="tx-row-title" title={entry.title}>
                             {entry.title}
-                          </span>
+                          </div>
+                          <div className="tx-row-meta">
+                            <span
+                              className={`pill ${entry.category === 'needs' ? 'pill-accent' : 'pill-warn'}`}
+                            >
+                              {subMeta ? `${subMeta.emoji} ${subMeta.label}` : bucketLabel}
+                            </span>
+                            <span className="num">{shortDate(entry.date)}</span>
+                          </div>
                         </div>
-                        <div className="row" style={{ flexWrap: 'nowrap' }}>
+                        <div className="tx-row-actions">
                           <span className="num" style={{ fontWeight: 600 }}>
                             −{formatRub(entry.amount)}
                           </span>

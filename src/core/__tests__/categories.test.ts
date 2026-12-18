@@ -28,6 +28,11 @@ describe('categories & auto-suggestion', () => {
       category: 'needs',
     });
     expect(suggestExpenseClassification('х')).toBeNull();
+    expect(suggestExpenseClassification('Внешний перевод по номеру телефона')).toBeNull();
+    expect(suggestExpenseClassification('Оплата сотовой связи МегаФон')).toMatchObject({
+      subcategory: 'telecom',
+      category: 'needs',
+    });
   });
 
   it('suggests income kind from comment keywords', () => {
