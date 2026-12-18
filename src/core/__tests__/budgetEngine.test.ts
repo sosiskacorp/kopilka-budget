@@ -8,7 +8,7 @@ import {
   resolveDefaultMonthIndex,
   resolveDefaultWeekIndex,
 } from '../budgetEngine';
-import { addExpense, addIncome, setCardBalance } from '../documentActions';
+import { addExpense, addIncome, addSavingsTransfer, setCardBalance } from '../documentActions';
 import { createTemplateDocument, createYearPlan, ts } from '../factories';
 import type { CushionGoal, ExpenseEntry } from '../types';
 
@@ -266,5 +266,69 @@ describe('budgetEngine', () => {
     expect(card.expensesSinceAnchor).toBe(1500);
     expect(card.nextPayday.kind).toBe('advance');
     expect(card.nextPayday.dateLabel).toBe('30 дек.');
+  });
+
+  it('tracks Investkopilka savings transfers separately from Needs/Wants and adjusts card balance after anchor', () => {
+    let doc = createTemplateDocument('d1', 2027);
+    doc.years['2027'] = createYearPlan(2027, 'd1', {
+      defaultAdvance: 20000,
+      defaultSalary: 40000, // savingsPlan = 12000/month
+      updatedAt: 100,
+    });
+    doc = setCardBalance(doc, 'd1', 21313.28, 1000);
+
+    // Save 3874 from card to Kopilka AFTER anchor (t=1500) -> card becomes 17439.28, Needs/Wants untouched
+    doc = addSavingsTransfer(
+      doc,
+      'd1',
+      {
+        year: 2027,
+        monthIndex: 0,
+        weekIndex: 2,
+        direction: 'to_kopilka',
+        amount: 3874,
+        title: 'С аванса в копилку',
+      },
+      1500,
+    );
+    // And suppose user already saved 10000 earlier before anchor (t=500)
+    doc = addSavingsTransfer(
+      doc,
+      'd1',
+      {
+        year: 2027,
+        monthIndex: 0,
+        weekIndex: 0,
+        direction: 'to_kopilka',
+        amount: 10000,
+        title: 'Раннее пополнение',
+      },
+      500,
+    );
+
+    const summary = computeYearSummary(doc.years['2027'], doc.cushions, doc.incomes, doc.savingsTransfers);
+    const jan = summary.months[0];
+    expect(jan.savingsPlan).toBe(12000);
+    expect(jan.savedActual).toBe(13874);
+    expect(jan.remainingToSave).toBe(0);
+    expect(jan.extraSaved).toBe(1874);
+    expect(jan.savingsGoalMet).toBe(true);
+
+    const weekly = computeWeeklyMonth(
+      doc.years['2027'],
+      jan,
+      doc.expenses,
+      0,
+      doc.incomes,
+      doc.savingsTransfers,
+    );
+    expect(weekly.needsActualTotal).toBe(0);
+    expect(weekly.wantsActualTotal).toBe(0);
+    expect(weekly.savedNetTotal).toBe(13874);
+
+    const card = computeCardSummary(doc, weekly, new Date(2026, 11, 18));
+    expect(card.savingsNetSinceAnchor).toBe(3874);
+    expect(card.estimatedBalance).toBe(17439.28);
+    expect(card.realSpendableLimit).toBe(17439.28);
   });
 });

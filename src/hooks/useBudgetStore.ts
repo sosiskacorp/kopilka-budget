@@ -8,9 +8,11 @@ import {
   addExpense,
   addIncome,
   addNextYear,
+  addSavingsTransfer,
   deleteCushion,
   deleteExpense,
   deleteIncome,
+  deleteSavingsTransfer,
   ensureYear,
   saveCushion,
   setActiveYear,
@@ -46,6 +48,7 @@ import type {
   ExpenseCategory,
   ExpenseSubcategory,
   IncomeKind,
+  SavingsDirection,
   WeekIndex,
 } from '../core/types';
 
@@ -103,13 +106,25 @@ export function useBudgetStore(
 
   const summary = useMemo(() => {
     if (!doc || !activePlan) return null;
-    return computeYearSummary(activePlan, doc.cushions, doc.incomes ?? {});
+    return computeYearSummary(
+      activePlan,
+      doc.cushions,
+      doc.incomes ?? {},
+      doc.savingsTransfers ?? {},
+    );
   }, [doc, activePlan]);
 
   const weekly = useMemo(() => {
     if (!doc || !activePlan || !summary) return null;
     const m = summary.months[selectedMonthIndex] ?? summary.months[0];
-    return computeWeeklyMonth(activePlan, m, doc.expenses, selectedMonthIndex, doc.incomes ?? {});
+    return computeWeeklyMonth(
+      activePlan,
+      m,
+      doc.expenses,
+      selectedMonthIndex,
+      doc.incomes ?? {},
+      doc.savingsTransfers ?? {},
+    );
   }, [doc, activePlan, summary, selectedMonthIndex]);
 
   const cardSummary = useMemo(() => {
@@ -168,6 +183,31 @@ export function useBudgetStore(
         showToast('Поступление сохранено');
       },
       deleteIncome: (id: string) => mutateDoc((prev) => deleteIncome(prev, deviceId, id)),
+      addSavingsTransfer: (payload: {
+        year?: number;
+        monthIndex: number;
+        weekIndex: WeekIndex;
+        direction: SavingsDirection;
+        amount: number;
+        title: string;
+        date?: string;
+      }) => {
+        const targetYear = payload.year ?? activeYear;
+        mutateDoc((prev) => {
+          const ensured = prev.years[String(targetYear)]
+            ? prev
+            : ensureYear(prev, deviceId, targetYear).doc;
+          return addSavingsTransfer(ensured, deviceId, { ...payload, year: targetYear });
+        });
+        onSelectMonth(payload.monthIndex);
+        showToast(
+          payload.direction === 'to_kopilka'
+            ? 'Перевод в копилку сохранён'
+            : 'Возврат из копилки сохранён',
+        );
+      },
+      deleteSavingsTransfer: (id: string) =>
+        mutateDoc((prev) => deleteSavingsTransfer(prev, deviceId, id)),
       setCardBalance: (balance: number) => {
         mutateDoc((prev) => setCardBalance(prev, deviceId, balance));
         showToast('Баланс карты обновлён');
@@ -272,8 +312,10 @@ export function useBudgetStore(
         await saveBudgetDocument(normalized);
         setLastLocalEditAt(Date.now());
         const parts: string[] = [];
-        if (result.addedExpenses > 0 || result.addedIncomes > 0) {
-          parts.push(`трат: ${result.addedExpenses}, поступлений: ${result.addedIncomes}`);
+        if (result.addedExpenses > 0 || result.addedIncomes > 0 || result.addedSavings > 0) {
+          parts.push(
+            `трат: ${result.addedExpenses}, поступлений: ${result.addedIncomes}${result.addedSavings > 0 ? `, в копилку: ${result.addedSavings}` : ''}`,
+          );
         }
         if (result.cardBalanceUpdated) {
           parts.push('баланс карты обновлён');

@@ -14,6 +14,7 @@ export function normalizeDocument(raw: BudgetDocument, deviceId: string): Budget
     ...raw,
     schemaVersion: 1,
     incomes: raw.incomes ?? {},
+    savingsTransfers: raw.savingsTransfers ?? {},
     cardBalance: raw.cardBalance ?? ts<CardBalanceAnchor | null>(null, deviceId, 0),
   };
 }
@@ -135,6 +136,7 @@ export function createTemplateDocument(deviceId: string, year = 2027): BudgetDoc
     },
     expenses: {},
     incomes: {},
+    savingsTransfers: {},
     cardBalance: ts<CardBalanceAnchor | null>(null, deviceId, 0),
   };
 }
@@ -215,6 +217,7 @@ export function createDemoDocument(deviceId: string, year = 2027): BudgetDocumen
       },
     },
     incomes: {},
+    savingsTransfers: {},
     cardBalance: ts<CardBalanceAnchor | null>(null, deviceId, 0),
   };
 }

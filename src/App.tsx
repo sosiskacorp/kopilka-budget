@@ -28,6 +28,7 @@ export const App: React.FC = () => {
   const [txModalOpen, setTxModalOpen] = useState(false);
   const [txModalMode, setTxModalMode] = useState<TransactionMode>('expense');
   const [txModalWeek, setTxModalWeek] = useState<WeekIndex | undefined>(undefined);
+  const [txModalAmount, setTxModalAmount] = useState<number | undefined>(undefined);
   const [cardModalOpen, setCardModalOpen] = useState(false);
   const [actualModalOpen, setActualModalOpen] = useState(false);
   const [qrModalOpen, setQrModalOpen] = useState(false);
@@ -99,9 +100,10 @@ export const App: React.FC = () => {
     );
   }
 
-  const openTransaction = (mode: TransactionMode, week?: WeekIndex) => {
+  const openTransaction = (mode: TransactionMode, week?: WeekIndex, suggestedAmount?: number) => {
     setTxModalMode(mode);
     setTxModalWeek(week);
+    setTxModalAmount(suggestedAmount);
     setTxModalOpen(true);
   };
 
@@ -160,6 +162,9 @@ export const App: React.FC = () => {
             selectedMonthIndex={selectedMonthIndex}
             onSelectMonth={setSelectedMonthIndex}
             onOpenAddTransaction={openTransaction}
+            onOpenSavingsTransfer={(suggestedAmount) =>
+              openTransaction('savings', undefined, suggestedAmount)
+            }
             onOpenCardBalance={() => setCardModalOpen(true)}
             onOpenActualBalance={() => setActualModalOpen(true)}
             onSwitchToCurrentYearWeekly={(curYear) => {
@@ -180,6 +185,7 @@ export const App: React.FC = () => {
             onOpenAddTransaction={(mode, w) => openTransaction(mode, w)}
             onDeleteExpense={actions.deleteExpense}
             onDeleteIncome={actions.deleteIncome}
+            onDeleteSavingsTransfer={actions.deleteSavingsTransfer}
             onUpdateWeekManual={actions.updateWeekManual}
           />
         )}
@@ -230,8 +236,10 @@ export const App: React.FC = () => {
         activeYear={activeYear}
         defaultMonthIndex={selectedMonthIndex}
         defaultWeekIndex={txModalWeek}
+        defaultAmount={txModalAmount}
         onAddExpense={actions.addExpense}
         onAddIncome={actions.addIncome}
+        onAddSavingsTransfer={actions.addSavingsTransfer}
       />
 
       <CardBalanceModal

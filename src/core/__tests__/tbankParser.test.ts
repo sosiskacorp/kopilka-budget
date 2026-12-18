@@ -166,6 +166,8 @@ describe('tbankParser', () => {
     const previewLastMonth = previewBankStatementImport(doc, parsed, DEFAULT_OPTIONS);
     expect(previewLastMonth.skippedKopilkaCount).toBe(2);
     expect(previewLastMonth.skippedKopilkaTotal).toBe(5008.5);
+    expect(previewLastMonth.kopilkaToImportCount).toBe(2);
+    expect(previewLastMonth.kopilkaToImportTotal).toBe(5008.5);
     expect(previewLastMonth.skippedSelfCount).toBe(1);
     expect(previewLastMonth.expensesCount).toBe(5); // PYATEROCHKA, ROSTICS, OZON, MegaFon, Semeynay
     expect(previewLastMonth.incomesCount).toBe(3); // Dec 15, Nov 30, Nov 25
@@ -180,25 +182,36 @@ describe('tbankParser', () => {
 
     expect(res1.addedExpenses).toBe(5);
     expect(res1.addedIncomes).toBe(3);
+    expect(res1.addedSavings).toBe(2);
     expect(res1.cardBalanceUpdated).toBe(true);
     expect(res1.planMonthsFilled).toBe(24); // 12 months in 2027 + 12 months in 2026
     expect(Object.values(res1.doc.expenses).some((e) => e.title === 'Существующая ручная запись')).toBe(true);
     expect(res1.doc.years['2027'].months[0].advance.value).toBe(35000);
     expect(res1.doc.years['2027'].months[0].salary.value).toBe(45000);
 
-    // Card balance must equal statement availableBalance with 0 double-counting
-    const summary2026 = computeYearSummary(res1.doc.years['2026'], res1.doc.cushions, res1.doc.incomes);
+    // Card balance must equal statement availableBalance with 0 double-counting,
+    // and December savedActual reflects imported Kopilka transfers
+    const summary2026 = computeYearSummary(
+      res1.doc.years['2026'],
+      res1.doc.cushions,
+      res1.doc.incomes,
+      res1.doc.savingsTransfers,
+    );
+    expect(summary2026.months[11].savedActual).toBe(5008.5);
     const weeklyDec = computeWeeklyMonth(
       res1.doc.years['2026'],
       summary2026.months[11],
       res1.doc.expenses,
       11,
       res1.doc.incomes,
+      res1.doc.savingsTransfers,
     );
+    expect(weeklyDec.savedNetTotal).toBe(5008.5);
     const card = computeCardSummary(res1.doc, weeklyDec);
     expect(card.estimatedBalance).toBe(42150.75);
     expect(card.expensesSinceAnchor).toBe(0);
     expect(card.incomesSinceAnchor).toBe(0);
+    expect(card.savingsNetSinceAnchor).toBe(0);
 
     // Repeat import with identical options -> 0 duplicates added
     const res2 = applyBankStatementImport(
@@ -210,7 +223,8 @@ describe('tbankParser', () => {
     );
     expect(res2.addedExpenses).toBe(0);
     expect(res2.addedIncomes).toBe(0);
-    expect(res2.skippedDuplicates).toBe(8);
+    expect(res2.addedSavings).toBe(0);
+    expect(res2.skippedDuplicates).toBe(10);
 
     // Switching period to 'all' picks up older 2026-10-15 operation only once
     const resAll = applyBankStatementImport(

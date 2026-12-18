@@ -18,6 +18,7 @@ import type {
   ExpenseSubcategory,
   IncomeEntry,
   IncomeKind,
+  SavingsTransferEntry,
   WeekIndex,
 } from './types';
 
@@ -59,6 +60,7 @@ export interface BankImportOptions {
   period: BankImportPeriod;
   setCardBalance: boolean;
   skipKopilkaTransfers: boolean;
+  importKopilkaAsSavings?: boolean;
   skipSelfTransfers: boolean;
   fillEmptyPlanFromPayroll: boolean;
 }
@@ -70,16 +72,21 @@ export interface BankImportPreviewStats {
   incomesTotal: number;
   skippedKopilkaCount: number;
   skippedKopilkaTotal: number;
+  kopilkaToImportCount: number;
+  kopilkaToImportTotal: number;
+  kopilkaDuplicatesCount: number;
   skippedSelfCount: number;
   skippedSelfTotal: number;
   duplicatesCount: number;
   filteredTransactions: ParsedBankTransaction[];
+  filteredSavings: ParsedBankTransaction[];
 }
 
 export interface BankImportResult {
   doc: BudgetDocument;
   addedExpenses: number;
   addedIncomes: number;
+  addedSavings: number;
   skippedDuplicates: number;
   cardBalanceUpdated: boolean;
   planMonthsFilled: number;
@@ -487,12 +494,16 @@ export function previewBankStatementImport(
     : parsed.transactions;
 
   const filteredTransactions: ParsedBankTransaction[] = [];
+  const filteredSavings: ParsedBankTransaction[] = [];
   let expensesCount = 0;
   let expensesTotal = 0;
   let incomesCount = 0;
   let incomesTotal = 0;
   let skippedKopilkaCount = 0;
   let skippedKopilkaTotal = 0;
+  let kopilkaToImportCount = 0;
+  let kopilkaToImportTotal = 0;
+  let kopilkaDuplicatesCount = 0;
   let skippedSelfCount = 0;
   let skippedSelfTotal = 0;
   let duplicatesCount = 0;
@@ -501,6 +512,19 @@ export function previewBankStatementImport(
     if (options.skipKopilkaTransfers && tx.isKopilkaTransfer) {
       skippedKopilkaCount++;
       skippedKopilkaTotal = round2(skippedKopilkaTotal + tx.amount);
+      if (options.importKopilkaAsSavings !== false) {
+        const savId = `sav-${tx.id}`;
+        if (doc.savingsTransfers?.[savId]) {
+          kopilkaDuplicatesCount++;
+          duplicatesCount++;
+        } else {
+          kopilkaToImportCount++;
+          kopilkaToImportTotal = round2(
+            kopilkaToImportTotal + (tx.direction === 'expense' ? tx.amount : -tx.amount),
+          );
+          filteredSavings.push(tx);
+        }
+      }
       continue;
     }
     if (options.skipSelfTransfers && tx.isSelfTransfer) {
@@ -533,10 +557,14 @@ export function previewBankStatementImport(
     incomesTotal,
     skippedKopilkaCount,
     skippedKopilkaTotal,
+    kopilkaToImportCount,
+    kopilkaToImportTotal,
+    kopilkaDuplicatesCount,
     skippedSelfCount,
     skippedSelfTotal,
     duplicatesCount,
     filteredTransactions,
+    filteredSavings,
   };
 }
 
@@ -552,9 +580,11 @@ export function applyBankStatementImport(
   let nextDoc = doc;
   const nextExpenses: Record<string, ExpenseEntry> = { ...doc.expenses };
   const nextIncomes: Record<string, IncomeEntry> = { ...(doc.incomes ?? {}) };
+  const nextSavings: Record<string, SavingsTransferEntry> = { ...(doc.savingsTransfers ?? {}) };
 
   let addedExpenses = 0;
   let addedIncomes = 0;
+  let addedSavings = 0;
   let maxImportedTimestamp = 0;
   const yearsTouched = new Set<number>();
 
@@ -604,6 +634,29 @@ export function applyBankStatementImport(
     }
   }
 
+  for (const tx of preview.filteredSavings) {
+    yearsTouched.add(tx.year);
+    const createdAt = Math.min(tx.timestamp, now);
+    if (createdAt > maxImportedTimestamp) {
+      maxImportedTimestamp = createdAt;
+    }
+    const savId = `sav-${tx.id}`;
+    nextSavings[savId] = {
+      id: savId,
+      year: tx.year,
+      monthIndex: tx.monthIndex,
+      weekIndex: tx.weekIndex,
+      direction: tx.direction === 'expense' ? 'to_kopilka' : 'from_kopilka',
+      amount: tx.amount,
+      title: tx.description,
+      date: tx.date,
+      createdAt,
+      updatedAt: now,
+      deviceId,
+    };
+    addedSavings++;
+  }
+
   const preservedActiveYear = doc.activeYear;
   for (const year of yearsTouched) {
     if (!nextDoc.years[String(year)]) {
@@ -616,6 +669,7 @@ export function applyBankStatementImport(
     activeYear: preservedActiveYear,
     expenses: nextExpenses,
     incomes: nextIncomes,
+    savingsTransfers: nextSavings,
   };
 
   let planMonthsFilled = 0;
@@ -664,11 +718,14 @@ export function applyBankStatementImport(
     cardBalanceUpdated = true;
   }
 
-  const latestTx = preview.filteredTransactions[preview.filteredTransactions.length - 1];
+  const latestTx =
+    preview.filteredTransactions[preview.filteredTransactions.length - 1] ??
+    preview.filteredSavings[preview.filteredSavings.length - 1];
   return {
     doc: nextDoc,
     addedExpenses,
     addedIncomes,
+    addedSavings,
     skippedDuplicates: preview.duplicatesCount,
     cardBalanceUpdated,
     planMonthsFilled,

@@ -76,6 +76,7 @@ describe('backward-compatible v1 migration', () => {
     expect(loaded.expenses['old-exp-1'].amount).toBe(2300);
     expect(loaded.expenses['old-exp-1'].title).toBe('Сохранённый расход');
     expect(loaded.incomes).toEqual({});
+    expect(loaded.savingsTransfers).toEqual({});
     expect(loaded.cardBalance?.value).toBeNull();
   });
 
@@ -98,6 +99,21 @@ describe('backward-compatible v1 migration', () => {
         deviceId: 'new-ios',
       },
     };
+    local.savingsTransfers = {
+      'sav-1': {
+        id: 'sav-1',
+        year: 2027,
+        monthIndex: 0,
+        weekIndex: 0,
+        direction: 'to_kopilka',
+        amount: 4000,
+        title: 'Копилка',
+        date: '2027-01-03',
+        createdAt: 900,
+        updatedAt: 900,
+        deviceId: 'new-ios',
+      },
+    };
     local.cardBalance = {
       value: { balance: 15000, asOf: 800, date: '2026-12-18' },
       updatedAt: 800,
@@ -107,6 +123,7 @@ describe('backward-compatible v1 migration', () => {
     const merged = mergeDocuments(local, legacyRemote);
     expect(merged.expenses['old-exp-1'].amount).toBe(2300);
     expect(merged.incomes?.['inc-1'].amount).toBe(5000);
+    expect(merged.savingsTransfers?.['sav-1'].amount).toBe(4000);
     expect(merged.cardBalance?.value?.balance).toBe(15000);
   });
 });

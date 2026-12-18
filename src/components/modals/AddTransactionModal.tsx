@@ -24,12 +24,13 @@ import type {
   ExpenseCategory,
   ExpenseSubcategory,
   IncomeKind,
+  SavingsDirection,
   WeekIndex,
 } from '../../core/types';
 import { SegmentedControl } from '../ui';
 import { AdaptiveModal } from './AdaptiveModal';
 
-export type TransactionMode = 'expense' | 'income';
+export type TransactionMode = 'expense' | 'income' | 'savings';
 
 interface AddTransactionModalProps {
   open: boolean;
@@ -38,6 +39,7 @@ interface AddTransactionModalProps {
   activeYear: number;
   defaultMonthIndex: number;
   defaultWeekIndex?: WeekIndex;
+  defaultAmount?: number;
   onAddExpense: (payload: {
     year: number;
     monthIndex: number;
@@ -60,6 +62,15 @@ interface AddTransactionModalProps {
     forMonthIndex?: number;
     includeInBudget: boolean;
   }) => void;
+  onAddSavingsTransfer: (payload: {
+    year: number;
+    monthIndex: number;
+    weekIndex: WeekIndex;
+    direction: SavingsDirection;
+    amount: number;
+    title: string;
+    date: string;
+  }) => void;
 }
 
 export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
@@ -69,11 +80,14 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
   activeYear,
   defaultMonthIndex,
   defaultWeekIndex,
+  defaultAmount,
   onAddExpense,
   onAddIncome,
+  onAddSavingsTransfer,
 }) => {
   const [mode, setMode] = useState<TransactionMode>(initialMode);
   const [amount, setAmount] = useState('');
+  const [savingsDirection, setSavingsDirection] = useState<SavingsDirection>('to_kopilka');
   const [category, setCategory] = useState<ExpenseCategory>('needs');
   const [subcategory, setSubcategory] = useState<ExpenseSubcategory>('groceries');
   const [manualExpenseLock, setManualExpenseLock] = useState(false);
@@ -106,7 +120,7 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
     setMonthIndex(defaultMonthIndex);
     setWeekIndex(wk);
     setDateStr(iso);
-    setAmount('');
+    setAmount(defaultAmount && defaultAmount > 0 ? String(Math.round(defaultAmount)) : '');
     setTitle('');
     setCategory('needs');
     setSubcategory('groceries');
@@ -116,7 +130,8 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
     setIncludeInBudget(true);
     setForYear(payroll.forYear);
     setForMonthIndex(payroll.forMonthIndex);
-  }, [open, initialMode, activeYear, defaultMonthIndex, defaultWeekIndex]);
+    setSavingsDirection('to_kopilka');
+  }, [open, initialMode, activeYear, defaultMonthIndex, defaultWeekIndex, defaultAmount]);
 
   const weekRanges = getMonthWeekRanges(activeYear, monthIndex);
   const expenseSuggestion = mode === 'expense' ? suggestExpenseClassification(title) : null;
@@ -198,7 +213,7 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
         title: title.trim() || meta?.label || (category === 'needs' ? 'Нужды' : 'Желания'),
         date: dateStr || formatDateIso(activeYear, monthIndex, 1),
       });
-    } else {
+    } else if (mode === 'income') {
       const meta = getIncomeCategoryMeta(incomeKind);
       const isPayroll = Boolean(meta.isPayroll);
       const monthLabel = `${MONTH_GENITIVE_RU[forMonthIndex]} ${forYear}`;
@@ -214,6 +229,20 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
         forYear: isPayroll ? forYear : undefined,
         forMonthIndex: isPayroll ? forMonthIndex : undefined,
         includeInBudget: isPayroll ? false : includeInBudget,
+      });
+    } else {
+      onAddSavingsTransfer({
+        year: txYear,
+        monthIndex,
+        weekIndex,
+        direction: savingsDirection,
+        amount: num,
+        title:
+          title.trim() ||
+          (savingsDirection === 'to_kopilka'
+            ? 'Перевод в Инвесткопилку'
+            : 'Вывод из Инвесткопилки'),
+        date: dateStr || formatDateIso(activeYear, monthIndex, 1),
       });
     }
     onClose();
@@ -235,7 +264,13 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
     <AdaptiveModal
       open={open}
       onClose={onClose}
-      title={mode === 'expense' ? 'Записать трату' : 'Записать доход'}
+      title={
+        mode === 'expense'
+          ? 'Записать трату'
+          : mode === 'income'
+            ? 'Записать доход'
+            : 'Перевод в Инвесткопилку'
+      }
     >
       <form onSubmit={handleSubmit} className="stack" style={{ gap: 13 }}>
         <SegmentedControl<TransactionMode>
@@ -245,6 +280,7 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
           options={[
             { value: 'expense', label: 'Расход (−)' },
             { value: 'income', label: 'Доход (+)' },
+            { value: 'savings', label: 'Копилка' },
           ]}
         />
 
@@ -272,7 +308,9 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
             placeholder={
               mode === 'expense'
                 ? 'Пятёрочка, кофе, метро, аптека, вайлдберриз...'
-                : 'Перевод от друга, банкомат, кэшбэк, аванс...'
+                : mode === 'income'
+                  ? 'Перевод от друга, банкомат, кэшбэк, аванс...'
+                  : 'Отложил с аванса / пополнение Инвесткопилки...'
             }
             value={title}
             onChange={(e) => handleTitleChange(e.target.value)}
@@ -335,7 +373,7 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
               ]}
             />
           </>
-        ) : (
+        ) : mode === 'income' ? (
           <>
             {incomeSuggestion && !manualIncomeLock && (
               <div className="pill pill-accent" style={{ alignSelf: 'flex-start' }}>
@@ -407,6 +445,22 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
               </div>
             )}
           </>
+        ) : (
+          <div className="stack-sm" style={{ gap: 8 }}>
+            <SegmentedControl<SavingsDirection>
+              value={savingsDirection}
+              onChange={setSavingsDirection}
+              fullWidth
+              options={[
+                { value: 'to_kopilka', label: 'Карта → Копилка' },
+                { value: 'from_kopilka', label: 'Копилка → Карта' },
+              ]}
+            />
+            <div className="muted" style={{ fontSize: 12.5 }}>
+              Не считается тратой бюджета 50/30/20 — обновляет баланс карты и прогресс «Отложено за
+              месяц».
+            </div>
+          </div>
         )}
 
         <div className="grid-3" style={{ gap: 8 }}>
@@ -481,7 +535,11 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
             Отмена
           </button>
           <button type="submit" className="btn btn-primary">
-            {mode === 'expense' ? 'Сохранить трату' : 'Сохранить доход'}
+            {mode === 'expense'
+              ? 'Сохранить трату'
+              : mode === 'income'
+                ? 'Сохранить доход'
+                : 'Сохранить перевод'}
           </button>
         </div>
       </form>

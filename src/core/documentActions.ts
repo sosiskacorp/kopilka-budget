@@ -8,6 +8,8 @@ import type {
   ExpenseSubcategory,
   IncomeEntry,
   IncomeKind,
+  SavingsDirection,
+  SavingsTransferEntry,
   WeekIndex,
 } from './types';
 
@@ -33,6 +35,16 @@ export interface AddIncomePayload {
   forYear?: number;
   forMonthIndex?: number;
   includeInBudget: boolean;
+}
+
+export interface AddSavingsTransferPayload {
+  year: number;
+  monthIndex: number;
+  weekIndex: WeekIndex;
+  direction: SavingsDirection;
+  amount: number;
+  title: string;
+  date?: string;
 }
 
 export interface MonthPatch {
@@ -136,6 +148,50 @@ export function deleteIncome(
     incomes: {
       ...incomes,
       [incomeId]: { ...existing, deleted: true, updatedAt: now, deviceId },
+    },
+  };
+}
+
+export function addSavingsTransfer(
+  doc: BudgetDocument,
+  deviceId: string,
+  payload: AddSavingsTransferPayload,
+  now = Date.now(),
+): BudgetDocument {
+  const id = `sav-${now}-${Math.random().toString(36).slice(2, 7)}`;
+  const entry: SavingsTransferEntry = {
+    id,
+    year: payload.year,
+    monthIndex: payload.monthIndex,
+    weekIndex: payload.weekIndex,
+    direction: payload.direction,
+    amount: payload.amount,
+    title: payload.title,
+    date: payload.date ?? new Date(now).toISOString().slice(0, 10),
+    createdAt: now,
+    updatedAt: now,
+    deviceId,
+  };
+  return {
+    ...doc,
+    savingsTransfers: { ...(doc.savingsTransfers ?? {}), [id]: entry },
+  };
+}
+
+export function deleteSavingsTransfer(
+  doc: BudgetDocument,
+  deviceId: string,
+  transferId: string,
+  now = Date.now(),
+): BudgetDocument {
+  const savings = doc.savingsTransfers ?? {};
+  const existing = savings[transferId];
+  if (!existing) return doc;
+  return {
+    ...doc,
+    savingsTransfers: {
+      ...savings,
+      [transferId]: { ...existing, deleted: true, updatedAt: now, deviceId },
     },
   };
 }

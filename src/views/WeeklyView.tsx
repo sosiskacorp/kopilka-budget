@@ -16,6 +16,7 @@ interface WeeklyViewProps {
   onOpenAddTransaction: (mode: 'expense' | 'income', weekIndex: WeekIndex) => void;
   onDeleteExpense: (expenseId: string) => void;
   onDeleteIncome: (incomeId: string) => void;
+  onDeleteSavingsTransfer: (transferId: string) => void;
   onUpdateWeekManual: (monthIndex: number, weekIndex: WeekIndex, patch: WeekManualPatch) => void;
 }
 
@@ -27,6 +28,7 @@ export const WeeklyView: React.FC<WeeklyViewProps> = ({
   onOpenAddTransaction,
   onDeleteExpense,
   onDeleteIncome,
+  onDeleteSavingsTransfer,
   onUpdateWeekManual,
 }) => {
   const month = summary.months[selectedMonthIndex];
@@ -204,11 +206,43 @@ export const WeeklyView: React.FC<WeeklyViewProps> = ({
                 </button>
               </div>
 
-              {(w.entries.length > 0 || w.incomes.length > 0) && (
+              {(w.entries.length > 0 || w.incomes.length > 0 || w.savingsTransfers.length > 0) && (
                 <div
                   className="stack-sm"
                   style={{ borderTop: '1px solid var(--separator)', paddingTop: 8, gap: 6 }}
                 >
+                  {w.savingsTransfers.map((tr) => (
+                    <div key={tr.id} className="row-between" style={{ fontSize: 13 }}>
+                      <div className="row" style={{ minWidth: 0, flexWrap: 'nowrap' }}>
+                        <span className="pill pill-neutral">
+                          {tr.direction === 'to_kopilka' ? '🏦 В копилку' : '↩️ Из копилки'}
+                        </span>
+                        <span
+                          style={{
+                            overflow: 'hidden',
+                            textOverflow: 'ellipsis',
+                            whiteSpace: 'nowrap',
+                          }}
+                        >
+                          {tr.title}
+                        </span>
+                      </div>
+                      <div className="row" style={{ flexWrap: 'nowrap' }}>
+                        <span className="num" style={{ fontWeight: 600 }}>
+                          {tr.direction === 'to_kopilka' ? '→ ' : '← '}
+                          {formatRub(tr.amount)}
+                        </span>
+                        <button
+                          type="button"
+                          className="btn btn-ghost btn-sm"
+                          aria-label={`Удалить ${tr.title}`}
+                          onClick={() => onDeleteSavingsTransfer(tr.id)}
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      </div>
+                    </div>
+                  ))}
                   {w.incomes.map((inc) => {
                     const meta = getIncomeCategoryMeta(inc.kind);
                     const forLabel =
@@ -337,6 +371,22 @@ export const WeeklyView: React.FC<WeeklyViewProps> = ({
             </div>
           </div>
         </div>
+        {(weekly.savedNetTotal !== 0 || month.savingsPlan > 0) && (
+          <div
+            className="row-between muted"
+            style={{ marginTop: 10, paddingTop: 10, borderTop: '1px solid var(--separator)', fontSize: 13 }}
+          >
+            <span>Инвесткопилка за месяц (не считается тратой)</span>
+            <span className="num" style={{ fontWeight: 600, color: 'var(--text-primary)' }}>
+              отложено {formatRub(month.savedActual)} из плана {formatRub(month.savingsPlan)} ·{' '}
+              {month.savingsGoalMet
+                ? month.extraSaved > 0
+                  ? `план выполнен (+${formatRub(month.extraSaved)})`
+                  : 'план выполнен'
+                : `осталось ${formatRub(month.remainingToSave)}`}
+            </span>
+          </div>
+        )}
       </div>
     </div>
   );

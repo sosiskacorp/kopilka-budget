@@ -28,7 +28,8 @@ interface OverviewViewProps {
   cardSummary: CardSummary;
   selectedMonthIndex: number;
   onSelectMonth: (monthIndex: number) => void;
-  onOpenAddTransaction: (mode: 'expense' | 'income', weekIndex?: WeekIndex) => void;
+  onOpenAddTransaction: (mode: 'expense' | 'income' | 'savings', weekIndex?: WeekIndex) => void;
+  onOpenSavingsTransfer: (suggestedAmount?: number) => void;
   onOpenCardBalance: () => void;
   onOpenActualBalance: () => void;
   onSwitchToCurrentYearWeekly: (currentYear: number) => void;
@@ -44,6 +45,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
   selectedMonthIndex,
   onSelectMonth,
   onOpenAddTransaction,
+  onOpenSavingsTransfer,
   onOpenCardBalance,
   onOpenActualBalance,
   onSwitchToCurrentYearWeekly,
@@ -205,6 +207,70 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
               Трата
             </button>
           </div>
+
+          {cardSummary.estimatedBalance !== null &&
+            cardSummary.diffVsMonthBudget !== null &&
+            Math.abs(cardSummary.diffVsMonthBudget) >= 10 && (
+              <div
+                style={{
+                  padding: '9px 11px',
+                  borderRadius: 'var(--radius-control)',
+                  background: 'var(--bg-subtle)',
+                  borderLeft: `3px solid ${
+                    cardSummary.diffVsMonthBudget < 0
+                      ? 'var(--status-warn-fg)'
+                      : 'var(--status-success-fg)'
+                  }`,
+                  fontSize: 12.5,
+                  color: 'var(--text-secondary)',
+                }}
+              >
+                {cardSummary.diffVsMonthBudget < 0 ? (
+                  currentMonth.extraSaved > 0 ? (
+                    <>
+                      На карте на{' '}
+                      <strong className="num">
+                        {formatRub(Math.abs(cardSummary.diffVsMonthBudget))}
+                      </strong>{' '}
+                      меньше плана — в Инвесткопилку за{' '}
+                      {MONTH_NAMES_RU[selectedMonthIndex].toLowerCase()} уже отложено на{' '}
+                      <strong className="num">{formatRub(currentMonth.extraSaved)}</strong> больше
+                      нормы. До выплаты ориентируйтесь на{' '}
+                      <strong className="num">
+                        {formatRub(Math.max(0, cardSummary.estimatedBalance))}
+                      </strong>
+                      .
+                    </>
+                  ) : (
+                    <>
+                      На карте на{' '}
+                      <strong className="num">
+                        {formatRub(Math.abs(cardSummary.diffVsMonthBudget))}
+                      </strong>{' '}
+                      меньше остатка плана (учтён прошлый баланс и переводы). Реальный ориентир до
+                      выплаты —{' '}
+                      <strong className="num">
+                        {formatRub(Math.max(0, cardSummary.estimatedBalance))}
+                      </strong>
+                      .
+                    </>
+                  )
+                ) : currentMonth.remainingToSave > 0 ? (
+                  <>
+                    На карте <strong className="num">+{formatRub(cardSummary.diffVsMonthBudget)}</strong>{' '}
+                    сверх лимита трат — из них ещё нужно отложить{' '}
+                    <strong className="num">{formatRub(currentMonth.remainingToSave)}</strong> в
+                    Инвесткопилку.
+                  </>
+                ) : (
+                  <>
+                    На карте свободный запас{' '}
+                    <strong className="num">+{formatRub(cardSummary.diffVsMonthBudget)}</strong>{' '}
+                    сверх бюджета месяца (план копилки уже учтён).
+                  </>
+                )}
+              </div>
+            )}
         </div>
 
         <div className="card stack" style={{ justifyContent: 'space-between', gap: 14 }}>
@@ -331,26 +397,101 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
           ))}
         </div>
 
-        <div
-          className="row-between"
-          style={{
-            padding: '10px 12px',
-            borderRadius: 'var(--radius-control)',
-            background: 'var(--accent-soft)',
-          }}
-        >
-          <div className="row">
-            <Coins size={16} color="var(--accent)" />
-            <span style={{ fontSize: 13, fontWeight: 600 }}>
-              Отложить за {MONTH_NAMES_RU[selectedMonthIndex]}:
-            </span>
+        {currentMonth.savingsGoalMet ? (
+          <div
+            className="row-between"
+            style={{
+              padding: '10px 12px',
+              borderRadius: 'var(--radius-control)',
+              background: 'var(--bg-subtle)',
+              borderLeft: '3px solid var(--status-success-fg)',
+            }}
+          >
+            <div className="row">
+              <CheckCircle2 size={16} color="var(--status-success-fg)" />
+              <div style={{ fontSize: 13 }}>
+                <strong>План копилки за {MONTH_NAMES_RU[selectedMonthIndex]} выполнен: </strong>
+                <span className="num">
+                  отложено {formatRub(currentMonth.savedActual)} из {formatRub(currentMonth.savingsPlan)}
+                  {currentMonth.extraSaved > 0 &&
+                    ` (+${formatRub(currentMonth.extraSaved)} сверх плана · дооткладывать не нужно)`}
+                </span>
+              </div>
+            </div>
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={() => onOpenSavingsTransfer()}
+            >
+              Перевод в копилку
+            </button>
           </div>
-          <div className="num" style={{ fontSize: 13, fontWeight: 700 }}>
-            с аванса за {currentMonth.earnedMonthShort} ({currentMonth.advancePaydayLabel}){' '}
-            {formatRub(currentMonth.saveFromAdvance)} · с ЗП за {currentMonth.earnedMonthShort} (
-            {currentMonth.salaryPaydayLabel}) {formatRub(currentMonth.saveFromSalary)}
+        ) : currentMonth.savedActual > 0 ? (
+          <div
+            className="row-between"
+            style={{
+              padding: '10px 12px',
+              borderRadius: 'var(--radius-control)',
+              background: 'var(--accent-soft)',
+            }}
+          >
+            <div className="row">
+              <Coins size={16} color="var(--accent)" />
+              <div style={{ fontSize: 13 }}>
+                <strong className="num">
+                  Осталось отложить за {MONTH_NAMES_RU[selectedMonthIndex]}:{' '}
+                  {formatRub(currentMonth.remainingToSave)}
+                </strong>
+                <div className="muted num" style={{ fontSize: 12 }}>
+                  Уже отложено {formatRub(currentMonth.savedActual)} из{' '}
+                  {formatRub(currentMonth.savingsPlan)} (аванс {formatRub(currentMonth.saveFromAdvance)}{' '}
+                  · ЗП {formatRub(currentMonth.saveFromSalary)})
+                </div>
+              </div>
+            </div>
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={() => onOpenSavingsTransfer(currentMonth.remainingToSave)}
+            >
+              Отложить {formatRub(currentMonth.remainingToSave)}
+            </button>
           </div>
-        </div>
+        ) : (
+          <div
+            className="row-between"
+            style={{
+              padding: '10px 12px',
+              borderRadius: 'var(--radius-control)',
+              background: 'var(--accent-soft)',
+            }}
+          >
+            <div className="row">
+              <Coins size={16} color="var(--accent)" />
+              <span style={{ fontSize: 13, fontWeight: 600 }}>
+                Отложить за {MONTH_NAMES_RU[selectedMonthIndex]}:
+              </span>
+            </div>
+            <div className="row">
+              <div className="num" style={{ fontSize: 13, fontWeight: 700 }}>
+                с аванса за {currentMonth.earnedMonthShort} ({currentMonth.advancePaydayLabel}){' '}
+                {formatRub(currentMonth.saveFromAdvance)} · с ЗП за {currentMonth.earnedMonthShort} (
+                {currentMonth.salaryPaydayLabel}) {formatRub(currentMonth.saveFromSalary)}
+              </div>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={() =>
+                  onOpenSavingsTransfer(
+                    currentMonth.savingsPlan > 0 ? currentMonth.savingsPlan : undefined,
+                  )
+                }
+              >
+                Отложил
+              </button>
+            </div>
+          </div>
+        )}
       </div>
 
       <div className="card">

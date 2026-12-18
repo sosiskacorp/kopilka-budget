@@ -102,6 +102,23 @@ export interface CardBalanceAnchor {
   date: string;
 }
 
+export type SavingsDirection = 'to_kopilka' | 'from_kopilka';
+
+export interface SavingsTransferEntry {
+  id: string;
+  year: number;
+  monthIndex: number; // 0..11
+  weekIndex: WeekIndex;
+  direction: SavingsDirection;
+  amount: number;
+  title: string;
+  date: string; // YYYY-MM-DD
+  createdAt?: number;
+  updatedAt: number;
+  deviceId: string;
+  deleted?: boolean;
+}
+
 export interface YearPlan {
   year: number;
   startingBalance: Timestamped<number>;
@@ -118,6 +135,7 @@ export interface BudgetDocument {
   years: Record<string, YearPlan>;
   expenses: Record<string, ExpenseEntry>;
   incomes?: Record<string, IncomeEntry>;
+  savingsTransfers?: Record<string, SavingsTransferEntry>;
   cardBalance?: Timestamped<CardBalanceAnchor | null>;
 }
 

@@ -43,7 +43,7 @@ export const BankStatementImportModal: React.FC<BankStatementImportModalProps> =
 }) => {
   const [period, setPeriod] = useState<BankImportPeriod>('last_month');
   const [setCardBalance, setSetCardBalance] = useState(true);
-  const [skipKopilkaTransfers, setSkipKopilkaTransfers] = useState(true);
+  const [importKopilkaAsSavings, setImportKopilkaAsSavings] = useState(true);
   const [skipSelfTransfers, setSkipSelfTransfers] = useState(true);
   const [fillEmptyPlanFromPayroll, setFillEmptyPlanFromPayroll] = useState(false);
 
@@ -51,7 +51,7 @@ export const BankStatementImportModal: React.FC<BankStatementImportModalProps> =
     if (!open) return;
     setPeriod('last_month');
     setSetCardBalance(parsed?.availableBalance !== null);
-    setSkipKopilkaTransfers(true);
+    setImportKopilkaAsSavings(true);
     setSkipSelfTransfers(true);
     setFillEmptyPlanFromPayroll(
       isEmptyPlan &&
@@ -63,7 +63,8 @@ export const BankStatementImportModal: React.FC<BankStatementImportModalProps> =
     () => ({
       period,
       setCardBalance: setCardBalance && parsed?.availableBalance !== null,
-      skipKopilkaTransfers,
+      skipKopilkaTransfers: true,
+      importKopilkaAsSavings,
       skipSelfTransfers,
       fillEmptyPlanFromPayroll,
     }),
@@ -71,7 +72,7 @@ export const BankStatementImportModal: React.FC<BankStatementImportModalProps> =
       period,
       setCardBalance,
       parsed?.availableBalance,
-      skipKopilkaTransfers,
+      importKopilkaAsSavings,
       skipSelfTransfers,
       fillEmptyPlanFromPayroll,
     ],
@@ -82,7 +83,9 @@ export const BankStatementImportModal: React.FC<BankStatementImportModalProps> =
     return previewBankStatementImport(doc, parsed, options);
   }, [doc, parsed, options]);
 
-  const totalToImport = preview ? preview.expensesCount + preview.incomesCount : 0;
+  const totalToImport = preview
+    ? preview.expensesCount + preview.incomesCount + preview.kopilkaToImportCount
+    : 0;
   const canConfirm =
     Boolean(parsed) &&
     !isParsing &&
@@ -203,16 +206,16 @@ export const BankStatementImportModal: React.FC<BankStatementImportModalProps> =
               <label className="row" style={{ cursor: 'pointer', alignItems: 'flex-start' }}>
                 <input
                   type="checkbox"
-                  checked={skipKopilkaTransfers}
-                  onChange={(e) => setSkipKopilkaTransfers(e.target.checked)}
+                  checked={importKopilkaAsSavings}
+                  onChange={(e) => setImportKopilkaAsSavings(e.target.checked)}
                   style={{ marginTop: 2 }}
                 />
                 <span>
-                  Пропускать автопополнения Инвесткопилки (чтобы не считать их тратами)
+                  Учитывать пополнения Инвесткопилки в блоке «Отложено» (не как траты)
                   {preview.skippedKopilkaCount > 0 && (
                     <span className="muted num">
                       {' '}
-                      · скрыто {preview.skippedKopilkaCount} ({formatRub(preview.skippedKopilkaTotal)})
+                      · {preview.skippedKopilkaCount} оп. ({formatRub(preview.skippedKopilkaTotal)})
                     </span>
                   )}
                 </span>
@@ -290,12 +293,17 @@ export const BankStatementImportModal: React.FC<BankStatementImportModalProps> =
                   background: 'var(--bg-subtle)',
                 }}
               >
-                <div style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>Уже в базе</div>
+                <div style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>В копилку</div>
                 <div className="num" style={{ fontWeight: 700, fontSize: 14.5 }}>
-                  {preview.duplicatesCount} дубл.
+                  {preview.kopilkaToImportCount} · {formatRub(preview.kopilkaToImportTotal)}
                 </div>
               </div>
             </div>
+            {preview.duplicatesCount > 0 && (
+              <div className="muted num" style={{ fontSize: 12 }}>
+                Уже в базе (дубликаты пропущены): {preview.duplicatesCount}
+              </div>
+            )}
 
             {recentPreviewRows.length > 0 ? (
               <div className="stack-sm" style={{ gap: 6 }}>

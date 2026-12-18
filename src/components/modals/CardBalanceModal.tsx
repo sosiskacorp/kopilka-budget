@@ -61,6 +61,8 @@ export const CardBalanceModal: React.FC<CardBalanceModalProps> = ({
               <span className="num">
                 +{formatRub(cardSummary.incomesSinceAnchor)} / −
                 {formatRub(cardSummary.expensesSinceAnchor)}
+                {cardSummary.savingsNetSinceAnchor !== 0 &&
+                  ` / копилка ${cardSummary.savingsNetSinceAnchor > 0 ? '−' : '+'}${formatRub(Math.abs(cardSummary.savingsNetSinceAnchor))}`}
               </span>
             </div>
           </div>

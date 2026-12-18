@@ -6,6 +6,7 @@ import type {
   ExpenseEntry,
   IncomeEntry,
   MonthInputs,
+  SavingsTransferEntry,
   Timestamped,
   WeekIndex,
   WeekManualInputs,
@@ -105,6 +106,10 @@ export function mergeDocuments(localRaw: BudgetDocument, remoteRaw: BudgetDocume
     years,
     expenses: mergeRecord<ExpenseEntry>(local.expenses, remote.expenses),
     incomes: mergeRecord<IncomeEntry>(local.incomes ?? {}, remote.incomes ?? {}),
+    savingsTransfers: mergeRecord<SavingsTransferEntry>(
+      local.savingsTransfers ?? {},
+      remote.savingsTransfers ?? {},
+    ),
     cardBalance: pickNewer<CardBalanceAnchor | null>(
       local.cardBalance!,
       remote.cardBalance!,

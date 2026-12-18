@@ -19,6 +19,7 @@ import type {
   CushionGoal,
   ExpenseEntry,
   IncomeEntry,
+  SavingsTransferEntry,
   WeekIndex,
   YearPlan,
 } from './types';
@@ -54,6 +55,10 @@ export interface ComputedMonth {
   savingsPlan: number;
   saveFromAdvance: number;
   saveFromSalary: number;
+  savedActual: number;
+  remainingToSave: number;
+  extraSaved: number;
+  savingsGoalMet: boolean;
   earnedMonthLabel: string;
   earnedMonthShort: string;
   advancePaydayLabel: string;
@@ -121,6 +126,8 @@ export interface ComputedWeek {
   entries: ExpenseEntry[];
   incomes: IncomeEntry[];
   loggedIncomesTotal: number;
+  savingsTransfers: SavingsTransferEntry[];
+  savedNet: number;
 }
 
 export interface ComputedWeeklyMonth {
@@ -132,6 +139,7 @@ export interface ComputedWeeklyMonth {
   wantsActualTotal: number;
   remainingTotal: number;
   incomesTotal: number;
+  savedNetTotal: number;
   weeks: ComputedWeek[];
 }
 
@@ -139,10 +147,12 @@ export interface CardSummary {
   anchor: CardBalanceAnchor | null;
   incomesSinceAnchor: number;
   expensesSinceAnchor: number;
+  savingsNetSinceAnchor: number;
   estimatedBalance: number | null;
   nextPayday: NextPaydayInfo;
   dailySafeSpend: number | null;
   diffVsMonthBudget: number | null;
+  realSpendableLimit: number | null;
 }
 
 export function getSavingsShare(needsShare: number, wantsShare: number): number {
@@ -153,6 +163,7 @@ export function computeYearSummary(
   plan: YearPlan,
   cushionsRecord: Record<string, CushionGoal>,
   incomesRecord: Record<string, IncomeEntry> = {},
+  savingsTransfersRecord: Record<string, SavingsTransferEntry> = {},
 ): YearlySummary {
   const startingBalance = plan.startingBalance.value || 0;
   const needsShare = plan.needsShare.value;
@@ -161,6 +172,9 @@ export function computeYearSummary(
 
   const yearIncomes = Object.values(incomesRecord).filter(
     (inc) => !inc.deleted && inc.year === plan.year,
+  );
+  const yearSavings = Object.values(savingsTransfersRecord).filter(
+    (s) => !s.deleted && s.year === plan.year,
   );
 
   const months: ComputedMonth[] = [];
@@ -200,6 +214,14 @@ export function computeYearSummary(
     const savingsPlan = round2(income * savingsShare);
     const saveFromAdvance = round2(advance * savingsShare);
     const saveFromSalary = round2((salary + extra + loggedExtraIncome) * savingsShare);
+    const savedActual = round2(
+      yearSavings
+        .filter((s) => s.monthIndex === i)
+        .reduce((sum, s) => sum + (s.direction === 'to_kopilka' ? s.amount : -s.amount), 0),
+    );
+    const remainingToSave = round2(Math.max(0, savingsPlan - savedActual));
+    const extraSaved = round2(Math.max(0, savedActual - savingsPlan));
+    const savingsGoalMet = savingsPlan > 0 && savedActual >= savingsPlan;
 
     const payoutCtx = getBudgetMonthPayoutContext(plan.year, i);
 
@@ -252,6 +274,10 @@ export function computeYearSummary(
       savingsPlan,
       saveFromAdvance,
       saveFromSalary,
+      savedActual,
+      remainingToSave,
+      extraSaved,
+      savingsGoalMet,
       earnedMonthLabel: payoutCtx.earnedMonthLabel,
       earnedMonthShort: payoutCtx.earnedMonthShort,
       advancePaydayLabel: payoutCtx.advanceDateLabel,
@@ -317,6 +343,7 @@ export function computeWeeklyMonth(
   expensesRecord: Record<string, ExpenseEntry>,
   monthIndex: number,
   incomesRecord: Record<string, IncomeEntry> = {},
+  savingsTransfersRecord: Record<string, SavingsTransferEntry> = {},
 ): ComputedWeeklyMonth {
   const needsShare = plan.needsShare.value;
   const wantsShare = plan.wantsShare.value;
@@ -333,6 +360,10 @@ export function computeWeeklyMonth(
 
   const monthIncomes = Object.values(incomesRecord)
     .filter((inc) => !inc.deleted && inc.year === plan.year && inc.monthIndex === monthIndex)
+    .sort((a, b) => b.updatedAt - a.updatedAt);
+
+  const monthSavings = Object.values(savingsTransfersRecord)
+    .filter((s) => !s.deleted && s.year === plan.year && s.monthIndex === monthIndex)
     .sort((a, b) => b.updatedAt - a.updatedAt);
 
   const weekRanges = getMonthWeekRanges(plan.year, monthIndex);
@@ -362,6 +393,7 @@ export function computeWeeklyMonth(
 
     const entries = monthExpenses.filter((e) => e.weekIndex === weekIndex);
     const incomes = monthIncomes.filter((inc) => inc.weekIndex === weekIndex);
+    const savingsTransfers = monthSavings.filter((s) => s.weekIndex === weekIndex);
 
     const loggedNeeds = round2(
       entries.filter((e) => e.category === 'needs').reduce((s, e) => s + e.amount, 0),
@@ -370,6 +402,12 @@ export function computeWeeklyMonth(
       entries.filter((e) => e.category === 'wants').reduce((s, e) => s + e.amount, 0),
     );
     const loggedIncomesTotal = round2(incomes.reduce((s, inc) => s + inc.amount, 0));
+    const savedNet = round2(
+      savingsTransfers.reduce(
+        (s, tr) => s + (tr.direction === 'to_kopilka' ? tr.amount : -tr.amount),
+        0,
+      ),
+    );
 
     const actualNeeds = round2(manualNeeds + loggedNeeds);
     const actualWants = round2(manualWants + loggedWants);
@@ -397,6 +435,8 @@ export function computeWeeklyMonth(
       entries,
       incomes,
       loggedIncomesTotal,
+      savingsTransfers,
+      savedNet,
     };
   });
 
@@ -409,6 +449,7 @@ export function computeWeeklyMonth(
     wantsActualTotal: round2(weeks.reduce((s, w) => s + w.actualWants, 0)),
     remainingTotal: round2(weeks.reduce((s, w) => s + w.remainingTotal, 0)),
     incomesTotal: round2(weeks.reduce((s, w) => s + w.loggedIncomesTotal, 0)),
+    savedNetTotal: round2(weeks.reduce((s, w) => s + w.savedNet, 0)),
     weeks,
   };
 }
@@ -426,10 +467,12 @@ export function computeCardSummary(
       anchor: null,
       incomesSinceAnchor: 0,
       expensesSinceAnchor: 0,
+      savingsNetSinceAnchor: 0,
       estimatedBalance: null,
       nextPayday,
       dailySafeSpend: null,
       diffVsMonthBudget: null,
+      realSpendableLimit: null,
     };
   }
 
@@ -445,18 +488,29 @@ export function computeCardSummary(
       .reduce((s, inc) => s + inc.amount, 0),
   );
 
-  const estimatedBalance = round2(anchor.balance + incomesSinceAnchor - expensesSinceAnchor);
+  const savingsNetSinceAnchor = round2(
+    Object.values(doc.savingsTransfers ?? {})
+      .filter((s) => !s.deleted && (s.createdAt ?? s.updatedAt) > anchor.asOf)
+      .reduce((sum, s) => sum + (s.direction === 'to_kopilka' ? s.amount : -s.amount), 0),
+  );
+
+  const estimatedBalance = round2(
+    anchor.balance + incomesSinceAnchor - expensesSinceAnchor - savingsNetSinceAnchor,
+  );
   const days = Math.max(1, nextPayday.daysUntil);
   const dailySafeSpend = estimatedBalance > 0 ? round2(estimatedBalance / days) : 0;
   const diffVsMonthBudget = round2(estimatedBalance - weekly.remainingTotal);
+  const realSpendableLimit = round2(Math.min(estimatedBalance, weekly.remainingTotal));
 
   return {
     anchor,
     incomesSinceAnchor,
     expensesSinceAnchor,
+    savingsNetSinceAnchor,
     estimatedBalance,
     nextPayday,
     dailySafeSpend,
     diffVsMonthBudget,
+    realSpendableLimit,
   };
 }
