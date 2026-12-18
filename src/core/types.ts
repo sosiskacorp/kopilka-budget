@@ -67,15 +67,12 @@ export interface BudgetDocument {
   expenses: Record<string, ExpenseEntry>;
 }
 
-export type SyncProvider = 'none' | 'gist' | 'webdav';
+export type SyncProvider = 'none' | 'gist';
 
 export interface SyncConfig {
   provider: SyncProvider;
   gistToken?: string;
   gistId?: string;
-  webdavUrl?: string;
-  webdavUser?: string;
-  webdavPassword?: string;
   passphrase?: string;
   autoSyncOnChange?: boolean;
   lastSyncedAt?: number;

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { decryptPayload, encryptPayload, isEncryptedEnvelope } from '../crypto';
-import { createDemoDocument } from '../budgetEngine';
+import { createDemoDocument } from '../factories';
 
 describe('E2E AES-256-GCM crypto', () => {
   it('encrypts and decrypts a budget document with matching passphrase', async () => {

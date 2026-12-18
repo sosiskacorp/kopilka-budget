@@ -1,7 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { computeYearSummary, createDemoDocument, ts } from '../budgetEngine';
+import { computeYearSummary } from '../budgetEngine';
+import { createDemoDocument, ts } from '../factories';
 import { exportToWorkbook, importFromWorkbook } from '../xlsxInterop';
 
 describe('xlsxInterop', () => {
@@ -27,7 +28,6 @@ describe('xlsxInterop', () => {
     expect(nextSummary.months[0].actualBalance).toBe(origSummary.months[0].actualBalance);
     expect(nextSummary.months[5].extra).toBe(origSummary.months[5].extra);
     expect(nextSummary.months[5].note).toBe(origSummary.months[5].note);
-    // Export sums manual + logged expenses (2200 + 3200 = 5400, 800 + 1450 = 2250)
     expect(reimported.years['2027'].weeks[0].manualNeeds.value).toBe(5400);
     expect(reimported.years['2027'].weeks[0].manualWants.value).toBe(2250);
     expect(reimported.years['2027'].weeks[0].comment.value).toBe('Первая неделя');

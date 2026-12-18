@@ -1,4 +1,4 @@
-import { createEmptyMonth, createEmptyWeek } from './budgetEngine';
+import { createEmptyMonth, createEmptyWeek } from './factories';
 import type {
   BudgetDocument,
   CushionGoal,
@@ -74,30 +74,30 @@ function mergeEntity<T extends { updatedAt: number; deviceId: string }>(a: T, b:
   return a.deviceId >= b.deviceId ? a : b;
 }
 
-export function mergeDocuments(local: BudgetDocument, remote: BudgetDocument): BudgetDocument {
-  const cushions: Record<string, CushionGoal> = { ...local.cushions };
-  for (const [id, remoteGoal] of Object.entries(remote.cushions)) {
-    const localGoal = cushions[id];
-    cushions[id] = localGoal ? mergeEntity(localGoal, remoteGoal) : remoteGoal;
+function mergeRecord<T extends { updatedAt: number; deviceId: string }>(
+  local: Record<string, T>,
+  remote: Record<string, T>,
+): Record<string, T> {
+  const result: Record<string, T> = { ...local };
+  for (const [id, remoteItem] of Object.entries(remote)) {
+    const localItem = result[id];
+    result[id] = localItem ? mergeEntity(localItem, remoteItem) : remoteItem;
   }
+  return result;
+}
 
+export function mergeDocuments(local: BudgetDocument, remote: BudgetDocument): BudgetDocument {
   const years: Record<string, YearPlan> = { ...local.years };
   for (const [yearKey, remotePlan] of Object.entries(remote.years)) {
     const localPlan = years[yearKey];
     years[yearKey] = localPlan ? mergeYearPlan(localPlan, remotePlan) : remotePlan;
   }
 
-  const expenses: Record<string, ExpenseEntry> = { ...local.expenses };
-  for (const [id, remoteExpense] of Object.entries(remote.expenses)) {
-    const localExpense = expenses[id];
-    expenses[id] = localExpense ? mergeEntity(localExpense, remoteExpense) : remoteExpense;
-  }
-
   return {
     schemaVersion: 1,
     activeYear: pickNewer(local.activeYear, remote.activeYear),
-    cushions,
+    cushions: mergeRecord<CushionGoal>(local.cushions, remote.cushions),
     years,
-    expenses,
+    expenses: mergeRecord<ExpenseEntry>(local.expenses, remote.expenses),
   };
 }

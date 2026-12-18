@@ -1,6 +1,6 @@
 import React, { useMemo } from 'react';
-import { formatRub } from '../core/budgetEngine';
 import type { ComputedMonth, CushionStatus } from '../core/budgetEngine';
+import { formatRub } from '../core/numbers';
 
 interface KopilkaChartProps {
   months: ComputedMonth[];
@@ -94,21 +94,12 @@ export const KopilkaChart: React.FC<KopilkaChartProps> = ({
 
   return (
     <div className="chart-wrap">
-      <div
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          flexWrap: 'wrap',
-          gap: 10,
-          marginBottom: 10,
-        }}
-      >
+      <div className="row-between" style={{ marginBottom: 10 }}>
         <div style={{ fontWeight: 600, fontSize: 15 }}>
           Динамика Инвесткопилки: Прогноз vs Факт
         </div>
-        <div style={{ display: 'flex', gap: 14, fontSize: 12, color: 'var(--text-secondary)' }}>
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+        <div className="row" style={{ gap: 14, fontSize: 12, color: 'var(--text-secondary)' }}>
+          <span className="row" style={{ gap: 5 }}>
             <span
               style={{
                 width: 12,
@@ -120,7 +111,7 @@ export const KopilkaChart: React.FC<KopilkaChartProps> = ({
             />
             Прогноз
           </span>
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+          <span className="row" style={{ gap: 5 }}>
             <span
               style={{
                 width: 10,
@@ -170,7 +161,6 @@ export const KopilkaChart: React.FC<KopilkaChartProps> = ({
           </g>
         ))}
 
-        {/* Cushion Target Lines */}
         {cushions.slice(0, 3).map((c) => {
           const y = yFor(c.goal.target);
           if (y < padT || y > padT + plotH) return null;
@@ -200,7 +190,6 @@ export const KopilkaChart: React.FC<KopilkaChartProps> = ({
           );
         })}
 
-        {/* Forecast Area & Line */}
         <path d={forecastArea} fill="url(#kopilkaArea)" />
         <path
           d={forecastPath}
@@ -228,7 +217,6 @@ export const KopilkaChart: React.FC<KopilkaChartProps> = ({
           </g>
         ))}
 
-        {/* Actual Line & Dots */}
         {actualPts.length > 1 && (
           <path
             d={actualPath}

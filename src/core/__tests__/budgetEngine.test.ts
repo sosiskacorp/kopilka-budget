@@ -2,10 +2,9 @@ import { describe, expect, it } from 'vitest';
 import {
   computeWeeklyMonth,
   computeYearSummary,
-  createYearPlan,
   getCurrentWeekIndex,
-  ts,
 } from '../budgetEngine';
+import { createYearPlan, ts } from '../factories';
 import type { CushionGoal, ExpenseEntry } from '../types';
 
 function makeCushions(): Record<string, CushionGoal> {
@@ -59,9 +58,7 @@ describe('budgetEngine', () => {
     expect(summary.months[0].monthlyGain).toBe(22000);
     expect(summary.months[0].diffActualVsPlan).toBe(10000);
     expect(summary.months[0].status).toBe('on_track');
-    // Feb cascades from Jan actual 62000 + 12000 = 74000
     expect(summary.months[1].forecastBalance).toBe(74000);
-    // Dec cascades accordingly: 62000 + 11 * 12000 = 194000
     expect(summary.finalForecastBalance).toBe(194000);
   });
 
@@ -71,7 +68,7 @@ describe('budgetEngine', () => {
       defaultAdvance: 20000,
       defaultSalary: 40000,
     });
-    plan.months[0].actualBalance = ts(15000, 'd1', 2); // +5000 < 12000 plan
+    plan.months[0].actualBalance = ts(15000, 'd1', 2);
 
     const summary = computeYearSummary(plan, makeCushions());
     expect(summary.months[0].status).toBe('below_plan');

@@ -1,25 +1,30 @@
 import React, { useState } from 'react';
 import { ChevronRight } from 'lucide-react';
-import { formatNum, formatRub, formatSignedRub } from '../core/budgetEngine';
-import type { ComputedMonth, YearlySummary } from '../core/budgetEngine';
-import { EditMonthModal } from '../components/Modals';
 import { KopilkaChart } from '../components/KopilkaChart';
+import { EditMonthModal } from '../components/modals/EditMonthModal';
+import { MonthStatusPill, SegmentedControl } from '../components/ui';
+import type { ComputedMonth, YearlySummary } from '../core/budgetEngine';
+import type { MonthPatch } from '../core/documentActions';
+import {
+  formatNum,
+  formatRub,
+  formatSignedRub,
+  parseOptionalNumber,
+  parsePositiveNumber,
+} from '../core/numbers';
 
 interface YearlyPlanViewProps {
   platform: 'ios' | 'windows';
   summary: YearlySummary;
-  onUpdateMonth: (
-    monthIndex: number,
-    patch: {
-      advance?: number;
-      salary?: number;
-      extra?: number;
-      actualBalance?: number | null;
-      note?: string;
-    },
-  ) => void;
+  onUpdateMonth: (monthIndex: number, patch: MonthPatch) => void;
   onSetShares: (needsShare: number, wantsShare: number) => void;
 }
+
+const SHARE_PRESETS = [
+  { value: '50/30', label: '50 / 30 / 20', needs: 0.5, wants: 0.3 },
+  { value: '50/25', label: '50 / 25 / 25', needs: 0.5, wants: 0.25 },
+  { value: '40/30', label: '40 / 30 / 30', needs: 0.4, wants: 0.3 },
+] as const;
 
 export const YearlyPlanView: React.FC<YearlyPlanViewProps> = ({
   platform,
@@ -29,86 +34,33 @@ export const YearlyPlanView: React.FC<YearlyPlanViewProps> = ({
 }) => {
   const [editingMonth, setEditingMonth] = useState<ComputedMonth | null>(null);
 
-  const parseNum = (val: string) => {
-    const n = Number(val.replace(',', '.').replace(/\s+/g, ''));
-    return Number.isFinite(n) && n >= 0 ? Math.round(n * 100) / 100 : 0;
-  };
-
-  const renderStatusPill = (m: ComputedMonth) => {
-    if (m.status === 'pending') {
-      return <span className="pill pill-neutral">⏳ Ожидает ввод</span>;
-    }
-    if (m.status === 'on_track') {
-      return <span className="pill pill-success">🔥 В графике</span>;
-    }
-    return <span className="pill pill-warn">⚠️ Ниже плана</span>;
-  };
+  const currentPreset = `${Math.round(summary.needsShare * 100)}/${Math.round(summary.wantsShare * 100)}`;
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-      {/* Rule Presets & Year Summary Bar */}
-      <div
-        className="card"
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          flexWrap: 'wrap',
-          gap: 12,
-        }}
-      >
+    <div className="stack">
+      <div className="card row-between">
         <div>
           <div style={{ fontWeight: 700, fontSize: 16 }}>
             План и факт на {summary.year} год
           </div>
-          <div className="num" style={{ fontSize: 13, color: 'var(--text-secondary)', marginTop: 2 }}>
+          <div className="num muted" style={{ marginTop: 2 }}>
             Доход: {formatRub(summary.totalIncome)} · План копилки:{' '}
             {formatRub(summary.totalSavingsPlan)} · Прогноз на декабрь:{' '}
             <strong>{formatRub(summary.finalForecastBalance, 2)}</strong>
           </div>
         </div>
 
-        <div className="segmented" aria-label="Быстрые пропорции бюджета">
-          <button
-            type="button"
-            className={
-              Math.round(summary.needsShare * 100) === 50 &&
-              Math.round(summary.wantsShare * 100) === 30
-                ? 'active'
-                : ''
-            }
-            onClick={() => onSetShares(0.5, 0.3)}
-          >
-            50 / 30 / 20
-          </button>
-          <button
-            type="button"
-            className={
-              Math.round(summary.needsShare * 100) === 50 &&
-              Math.round(summary.wantsShare * 100) === 25
-                ? 'active'
-                : ''
-            }
-            onClick={() => onSetShares(0.5, 0.25)}
-          >
-            50 / 25 / 25
-          </button>
-          <button
-            type="button"
-            className={
-              Math.round(summary.needsShare * 100) === 40 &&
-              Math.round(summary.wantsShare * 100) === 30
-                ? 'active'
-                : ''
-            }
-            onClick={() => onSetShares(0.4, 0.3)}
-          >
-            40 / 30 / 30
-          </button>
-        </div>
+        <SegmentedControl
+          ariaLabel="Быстрые пропорции бюджета"
+          value={currentPreset}
+          options={SHARE_PRESETS.map((p) => ({ value: p.value, label: p.label }))}
+          onChange={(val) => {
+            const found = SHARE_PRESETS.find((p) => p.value === val);
+            if (found) onSetShares(found.needs, found.wants);
+          }}
+        />
       </div>
 
-      {/* Platform-adaptive view: iOS Inset Grouped List vs Windows Fluent 2 Editable DataGrid */}
       {platform === 'ios' ? (
         <div>
           <p className="ios-section-label">12 месяцев · нажми на месяц для ввода</p>
@@ -120,17 +72,17 @@ export const YearlyPlanView: React.FC<YearlyPlanViewProps> = ({
                 className="ios-list-row ios-list-row-interactive"
                 onClick={() => setEditingMonth(m)}
               >
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 3, minWidth: 0 }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <div className="stack-sm" style={{ gap: 3, minWidth: 0 }}>
+                  <div className="row">
                     <strong style={{ fontSize: 15 }}>{m.label}</strong>
-                    {renderStatusPill(m)}
+                    <MonthStatusPill status={m.status} />
                   </div>
-                  <div className="num" style={{ fontSize: 12.5, color: 'var(--text-secondary)' }}>
+                  <div className="num muted">
                     Доход {formatRub(m.totalIncome)} · Отложить {formatRub(m.savingsPlan)}
                     {m.note ? ` · ${m.note}` : ''}
                   </div>
                 </div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
+                <div className="row" style={{ flexShrink: 0, flexWrap: 'nowrap' }}>
                   <div style={{ textAlign: 'right' }}>
                     <div className="num" style={{ fontWeight: 700, fontSize: 14 }}>
                       {m.actualBalance !== null
@@ -184,7 +136,9 @@ export const YearlyPlanView: React.FC<YearlyPlanViewProps> = ({
                         type="number"
                         value={m.advance}
                         onChange={(e) =>
-                          onUpdateMonth(m.monthIndex, { advance: parseNum(e.target.value) })
+                          onUpdateMonth(m.monthIndex, {
+                            advance: parsePositiveNumber(e.target.value),
+                          })
                         }
                       />
                     </td>
@@ -195,7 +149,9 @@ export const YearlyPlanView: React.FC<YearlyPlanViewProps> = ({
                         type="number"
                         value={m.salary}
                         onChange={(e) =>
-                          onUpdateMonth(m.monthIndex, { salary: parseNum(e.target.value) })
+                          onUpdateMonth(m.monthIndex, {
+                            salary: parsePositiveNumber(e.target.value),
+                          })
                         }
                       />
                     </td>
@@ -206,7 +162,9 @@ export const YearlyPlanView: React.FC<YearlyPlanViewProps> = ({
                         type="number"
                         value={m.extra}
                         onChange={(e) =>
-                          onUpdateMonth(m.monthIndex, { extra: parseNum(e.target.value) })
+                          onUpdateMonth(m.monthIndex, {
+                            extra: parsePositiveNumber(e.target.value),
+                          })
                         }
                       />
                     </td>
@@ -229,12 +187,11 @@ export const YearlyPlanView: React.FC<YearlyPlanViewProps> = ({
                         step="0.01"
                         placeholder="—"
                         value={m.actualBalance !== null ? m.actualBalance : ''}
-                        onChange={(e) => {
-                          const raw = e.target.value.trim();
+                        onChange={(e) =>
                           onUpdateMonth(m.monthIndex, {
-                            actualBalance: raw === '' ? null : parseNum(raw),
-                          });
-                        }}
+                            actualBalance: parseOptionalNumber(e.target.value),
+                          })
+                        }
                       />
                     </td>
                     <td className="num">
@@ -253,7 +210,9 @@ export const YearlyPlanView: React.FC<YearlyPlanViewProps> = ({
                     >
                       {m.actualBalance !== null ? formatSignedRub(m.diffActualVsPlan, 2) : '0'}
                     </td>
-                    <td>{renderStatusPill(m)}</td>
+                    <td>
+                      <MonthStatusPill status={m.status} />
+                    </td>
                     <td className="cell-input" style={{ textAlign: 'left' }}>
                       <input
                         aria-label={`${m.label} Заметка`}
@@ -292,7 +251,6 @@ export const YearlyPlanView: React.FC<YearlyPlanViewProps> = ({
         </div>
       )}
 
-      {/* Chart */}
       <div className="card">
         <KopilkaChart
           months={summary.months}

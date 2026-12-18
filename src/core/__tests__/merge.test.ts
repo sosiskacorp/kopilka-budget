@@ -1,17 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { createTemplateDocument, ts } from '../budgetEngine';
+import { createTemplateDocument, ts } from '../factories';
 import { mergeDocuments } from '../merge';
 
 describe('mergeDocuments (LWW CRDT)', () => {
   it('merges concurrent offline edits from iPhone and Windows without overwriting other fields', () => {
     const base = createTemplateDocument('seed', 2027);
 
-    // Windows edits August extra income at t=100
     const winDoc = structuredClone(base);
     winDoc.years['2027'].months[7].extra = ts(15000, 'win-1', 100);
     winDoc.years['2027'].months[7].note = ts('Премия', 'win-1', 100);
 
-    // iPhone logs a weekly expense & updates Jan actual balance at t=120
     const iosDoc = structuredClone(base);
     iosDoc.years['2027'].months[0].actualBalance = ts(55000, 'ios-1', 120);
     iosDoc.expenses['exp-1'] = {
@@ -30,9 +28,7 @@ describe('mergeDocuments (LWW CRDT)', () => {
     const merged1 = mergeDocuments(winDoc, iosDoc);
     const merged2 = mergeDocuments(iosDoc, winDoc);
 
-    // Commutative
     expect(merged1).toEqual(merged2);
-    // Idempotent
     expect(mergeDocuments(merged1, winDoc)).toEqual(merged1);
 
     expect(merged1.years['2027'].months[7].extra.value).toBe(15000);

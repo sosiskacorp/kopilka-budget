@@ -1,11 +1,10 @@
 import React from 'react';
 import { Plus, Trash2 } from 'lucide-react';
-import {
-  MONTH_NAMES_RU,
-  formatRub,
-  formatSignedRub,
-} from '../core/budgetEngine';
+import { MonthSelect } from '../components/ui';
+import { MONTH_NAMES_RU } from '../core/budgetEngine';
 import type { ComputedWeeklyMonth, YearlySummary } from '../core/budgetEngine';
+import type { WeekManualPatch } from '../core/documentActions';
+import { formatRub, formatSignedRub, parsePositiveNumber } from '../core/numbers';
 import type { WeekIndex } from '../core/types';
 
 interface WeeklyViewProps {
@@ -15,11 +14,7 @@ interface WeeklyViewProps {
   onSelectMonth: (monthIndex: number) => void;
   onOpenAddExpense: (weekIndex: WeekIndex) => void;
   onDeleteExpense: (expenseId: string) => void;
-  onUpdateWeekManual: (
-    monthIndex: number,
-    weekIndex: WeekIndex,
-    patch: { manualNeeds?: number; manualWants?: number; comment?: string },
-  ) => void;
+  onUpdateWeekManual: (monthIndex: number, weekIndex: WeekIndex, patch: WeekManualPatch) => void;
 }
 
 export const WeeklyView: React.FC<WeeklyViewProps> = ({
@@ -33,59 +28,31 @@ export const WeeklyView: React.FC<WeeklyViewProps> = ({
 }) => {
   const month = summary.months[selectedMonthIndex];
 
-  const parseNum = (raw: string) => {
-    const n = Number(raw.replace(',', '.').replace(/\s+/g, ''));
-    return Number.isFinite(n) && n >= 0 ? Math.round(n * 100) / 100 : 0;
-  };
-
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-      {/* Month Bar & Summary */}
-      <div
-        className="card"
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          flexWrap: 'wrap',
-          gap: 12,
-        }}
-      >
+    <div className="stack">
+      <div className="card row-between">
         <div>
           <div style={{ fontWeight: 700, fontSize: 16 }}>
             Недельный контроль · {MONTH_NAMES_RU[selectedMonthIndex]} {summary.year}
           </div>
-          <div className="num" style={{ fontSize: 13, color: 'var(--text-secondary)', marginTop: 2 }}>
+          <div className="num muted" style={{ marginTop: 2 }}>
             Лимит месяца: Нужды {formatRub(month.needsPlan)} · Желания {formatRub(month.wantsPlan)}
           </div>
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          <select
-            aria-label="Выбор месяца для недельного контроля"
-            className="input"
-            style={{ width: 'auto' }}
+        <div className="row">
+          <MonthSelect
+            ariaLabel="Выбор месяца для недельного контроля"
             value={selectedMonthIndex}
-            onChange={(e) => onSelectMonth(Number(e.target.value))}
-          >
-            {MONTH_NAMES_RU.map((m, idx) => (
-              <option key={m} value={idx}>
-                {m}
-              </option>
-            ))}
-          </select>
-          <button
-            type="button"
-            className="btn btn-primary"
-            onClick={() => onOpenAddExpense(0)}
-          >
+            onChange={onSelectMonth}
+          />
+          <button type="button" className="btn btn-primary" onClick={() => onOpenAddExpense(0)}>
             <Plus size={16} />
             Трата
           </button>
         </div>
       </div>
 
-      {/* 4 Weeks */}
       <div className="grid-2">
         {weekly.weeks.map((w) => {
           const needsPct = w.needsLimit > 0 ? Math.min(100, (w.actualNeeds / w.needsLimit) * 100) : 0;
@@ -98,53 +65,53 @@ export const WeeklyView: React.FC<WeeklyViewProps> = ({
                 : 'pill-danger';
 
           return (
-            <div key={w.weekIndex} className="card" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-                <div>
-                  <div style={{ fontWeight: 700, fontSize: 15 }}>{w.label}</div>
-                </div>
+            <div key={w.weekIndex} className="card stack-sm" style={{ gap: 12 }}>
+              <div className="row-between">
+                <div style={{ fontWeight: 700, fontSize: 15 }}>{w.label}</div>
                 <span className={`pill num ${totalColor}`}>
                   Остаток: {formatSignedRub(w.remainingTotal)}
                 </span>
               </div>
 
-              {/* Needs & Wants Bars */}
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                <div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12.5, marginBottom: 4 }}>
-                    <span>Нужды</span>
-                    <span className="num">
-                      <strong>{formatRub(w.actualNeeds)}</strong> / {formatRub(w.needsLimit)}
-                    </span>
+              <div className="stack-sm" style={{ gap: 8 }}>
+                {[
+                  {
+                    name: 'Нужды',
+                    actual: w.actualNeeds,
+                    limit: w.needsLimit,
+                    pct: needsPct,
+                    over: w.remainingNeeds < 0,
+                    barClass: '',
+                  },
+                  {
+                    name: 'Желания',
+                    actual: w.actualWants,
+                    limit: w.wantsLimit,
+                    pct: wantsPct,
+                    over: w.remainingWants < 0,
+                    barClass: 'warn',
+                  },
+                ].map((cat) => (
+                  <div key={cat.name}>
+                    <div className="row-between" style={{ fontSize: 12.5, marginBottom: 4 }}>
+                      <span>{cat.name}</span>
+                      <span className="num">
+                        <strong>{formatRub(cat.actual)}</strong> / {formatRub(cat.limit)}
+                      </span>
+                    </div>
+                    <div className="progress-track">
+                      <div
+                        className={`progress-fill ${cat.over ? 'danger' : cat.barClass}`}
+                        style={{ width: `${cat.pct}%` }}
+                      />
+                    </div>
                   </div>
-                  <div className="progress-track">
-                    <div
-                      className={`progress-fill ${w.remainingNeeds < 0 ? 'danger' : ''}`}
-                      style={{ width: `${needsPct}%` }}
-                    />
-                  </div>
-                </div>
-
-                <div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12.5, marginBottom: 4 }}>
-                    <span>Желания</span>
-                    <span className="num">
-                      <strong>{formatRub(w.actualWants)}</strong> / {formatRub(w.wantsLimit)}
-                    </span>
-                  </div>
-                  <div className="progress-track">
-                    <div
-                      className={`progress-fill ${w.remainingWants < 0 ? 'danger' : 'warn'}`}
-                      style={{ width: `${wantsPct}%` }}
-                    />
-                  </div>
-                </div>
+                ))}
               </div>
 
-              {/* Direct manual summary inputs (1-to-1 with Excel C/E/G columns) */}
               <div className="grid-2" style={{ gap: 8 }}>
-                <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                  <span style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>
+                <label className="field">
+                  <span className="field-label" style={{ fontSize: 11.5 }}>
                     Ручной итог Нужды, ₽
                   </span>
                   <input
@@ -156,14 +123,14 @@ export const WeeklyView: React.FC<WeeklyViewProps> = ({
                     placeholder="0"
                     onChange={(e) =>
                       onUpdateWeekManual(selectedMonthIndex, w.weekIndex, {
-                        manualNeeds: parseNum(e.target.value),
+                        manualNeeds: parsePositiveNumber(e.target.value),
                       })
                     }
                   />
                 </label>
 
-                <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                  <span style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>
+                <label className="field">
+                  <span className="field-label" style={{ fontSize: 11.5 }}>
                     Ручной итог Желания, ₽
                   </span>
                   <input
@@ -175,14 +142,14 @@ export const WeeklyView: React.FC<WeeklyViewProps> = ({
                     placeholder="0"
                     onChange={(e) =>
                       onUpdateWeekManual(selectedMonthIndex, w.weekIndex, {
-                        manualWants: parseNum(e.target.value),
+                        manualWants: parsePositiveNumber(e.target.value),
                       })
                     }
                   />
                 </label>
               </div>
 
-              <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+              <div className="row" style={{ flexWrap: 'nowrap' }}>
                 <input
                   className="input"
                   type="text"
@@ -203,29 +170,14 @@ export const WeeklyView: React.FC<WeeklyViewProps> = ({
                 </button>
               </div>
 
-              {/* Logged Expenses */}
               {w.entries.length > 0 && (
                 <div
-                  style={{
-                    borderTop: '1px solid var(--separator)',
-                    paddingTop: 8,
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: 6,
-                  }}
+                  className="stack-sm"
+                  style={{ borderTop: '1px solid var(--separator)', paddingTop: 8, gap: 6 }}
                 >
                   {w.entries.map((entry) => (
-                    <div
-                      key={entry.id}
-                      style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'space-between',
-                        gap: 8,
-                        fontSize: 13,
-                      }}
-                    >
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
+                    <div key={entry.id} className="row-between" style={{ fontSize: 13 }}>
+                      <div className="row" style={{ minWidth: 0, flexWrap: 'nowrap' }}>
                         <span
                           className={`pill ${entry.category === 'needs' ? 'pill-accent' : 'pill-warn'}`}
                         >
@@ -241,7 +193,7 @@ export const WeeklyView: React.FC<WeeklyViewProps> = ({
                           {entry.title}
                         </span>
                       </div>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                      <div className="row" style={{ flexWrap: 'nowrap' }}>
                         <span className="num" style={{ fontWeight: 600 }}>
                           {formatRub(entry.amount)}
                         </span>
@@ -263,24 +215,23 @@ export const WeeklyView: React.FC<WeeklyViewProps> = ({
         })}
       </div>
 
-      {/* Month Totals Footer */}
       <div className="card">
         <div style={{ fontWeight: 700, fontSize: 14, marginBottom: 10 }}>ИТОГО ЗА МЕСЯЦ</div>
         <div className="grid-3">
           <div>
-            <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>Нужды (факт / лимит)</div>
+            <div className="muted">Нужды (факт / лимит)</div>
             <div className="num" style={{ fontWeight: 700, fontSize: 16 }}>
               {formatRub(weekly.needsActualTotal)} / {formatRub(weekly.needsLimitTotal)}
             </div>
           </div>
           <div>
-            <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>Желания (факт / лимит)</div>
+            <div className="muted">Желания (факт / лимит)</div>
             <div className="num" style={{ fontWeight: 700, fontSize: 16 }}>
               {formatRub(weekly.wantsActualTotal)} / {formatRub(weekly.wantsLimitTotal)}
             </div>
           </div>
           <div>
-            <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>Остаток за месяц</div>
+            <div className="muted">Остаток за месяц</div>
             <div
               className="num"
               style={{

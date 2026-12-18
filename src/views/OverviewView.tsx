@@ -1,21 +1,11 @@
 import React from 'react';
-import {
-  CheckCircle2,
-  Coins,
-  Plus,
-  ShieldCheck,
-  TrendingUp,
-  Wallet,
-} from 'lucide-react';
-import {
-  MONTH_NAMES_RU,
-  formatRub,
-  formatSignedRub,
-  getCurrentWeekIndex,
-} from '../core/budgetEngine';
-import type { ComputedWeeklyMonth, YearlySummary } from '../core/budgetEngine';
-import type { WeekIndex } from '../core/types';
+import { CheckCircle2, Coins, Plus, ShieldCheck, TrendingUp, Wallet } from 'lucide-react';
 import { KopilkaChart } from '../components/KopilkaChart';
+import { MonthSelect } from '../components/ui';
+import { MONTH_NAMES_RU, getCurrentWeekIndex } from '../core/budgetEngine';
+import type { ComputedWeeklyMonth, YearlySummary } from '../core/budgetEngine';
+import { formatRub, formatSignedRub } from '../core/numbers';
+import type { WeekIndex } from '../core/types';
 
 interface OverviewViewProps {
   summary: YearlySummary;
@@ -42,31 +32,19 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
   const currentWeek = weekly.weeks[currentWeekIdx];
   const currentMonth = summary.months[selectedMonthIndex];
   const isEmptyTemplate =
-    summary.totalIncome === 0 &&
-    summary.startingBalance === 0 &&
-    summary.filledMonthsCount === 0;
+    summary.totalIncome === 0 && summary.startingBalance === 0 && summary.filledMonthsCount === 0;
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+    <div className="stack">
       {isEmptyTemplate && (
-        <div
-          className="card"
-          style={{
-            borderLeft: '4px solid var(--accent)',
-            display: 'flex',
-            flexWrap: 'wrap',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: 12,
-          }}
-        >
+        <div className="card row-between" style={{ borderLeft: '4px solid var(--accent)' }}>
           <div>
             <div style={{ fontWeight: 700, fontSize: 15 }}>Быстрый старт</div>
-            <div style={{ fontSize: 13, color: 'var(--text-secondary)', marginTop: 2 }}>
+            <div className="muted" style={{ marginTop: 2 }}>
               Импортируй свою Excel-таблицу (.xlsx), загрузи демо-данные или впиши доход в «План».
             </div>
           </div>
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <div className="row">
             <button type="button" className="btn btn-primary btn-sm" onClick={onImportExcelClick}>
               Импорт .xlsx
             </button>
@@ -77,23 +55,17 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
         </div>
       )}
 
-      {/* Hero Investkopilka + Quick Actions */}
       <div className="grid-2">
-        <div
-          className="card"
-          style={{
-            display: 'flex',
-            flexDirection: 'column',
-            justifyContent: 'space-between',
-            gap: 14,
-          }}
-        >
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10 }}>
+        <div className="card stack" style={{ justifyContent: 'space-between', gap: 14 }}>
+          <div className="row-between" style={{ alignItems: 'flex-start' }}>
             <div>
               <div style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--text-secondary)' }}>
                 ИНВЕСТКОПИЛКА · ТЕКУЩИЙ БАЛАНС
               </div>
-              <div className="num" style={{ fontSize: 32, fontWeight: 800, letterSpacing: '-0.02em', marginTop: 4 }}>
+              <div
+                className="num"
+                style={{ fontSize: 32, fontWeight: 800, letterSpacing: '-0.02em', marginTop: 4 }}
+              >
                 {formatRub(summary.currentBalance, 2)}
               </div>
             </div>
@@ -135,7 +107,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
             </div>
           </div>
 
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <div className="row">
             <button type="button" className="btn btn-primary" onClick={onOpenActualBalance}>
               <Wallet size={16} />
               Внести остаток копилки
@@ -151,96 +123,69 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
           </div>
         </div>
 
-        {/* Current Week & Next Payday */}
-        <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+        <div className="card stack-sm" style={{ gap: 12 }}>
+          <div className="row-between">
             <div style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--text-secondary)' }}>
               ТЕКУЩАЯ НЕДЕЛЯ · {currentWeek.shortLabel.toUpperCase()}
             </div>
-            <select
-              aria-label="Выбранный месяц"
-              className="input"
-              style={{ width: 'auto', padding: '4px 10px', fontSize: 13 }}
+            <MonthSelect
+              ariaLabel="Выбранный месяц"
               value={selectedMonthIndex}
-              onChange={(e) => onSelectMonth(Number(e.target.value))}
-            >
-              {MONTH_NAMES_RU.map((name, idx) => (
-                <option key={name} value={idx}>
-                  {name}
-                </option>
-              ))}
-            </select>
+              onChange={onSelectMonth}
+              compact
+            />
           </div>
 
           <div className="grid-2" style={{ gap: 10 }}>
-            <div
-              style={{
-                padding: '10px 12px',
-                borderRadius: 'var(--radius-control)',
-                background: 'var(--bg-subtle)',
-              }}
-            >
-              <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>Осталось на Нужды</div>
+            {[
+              {
+                label: 'Осталось на Нужды',
+                remaining: currentWeek.remainingNeeds,
+                limit: currentWeek.needsLimit,
+              },
+              {
+                label: 'Осталось на Желания',
+                remaining: currentWeek.remainingWants,
+                limit: currentWeek.wantsLimit,
+              },
+            ].map((item) => (
               <div
-                className="num"
+                key={item.label}
                 style={{
-                  fontSize: 20,
-                  fontWeight: 700,
-                  marginTop: 2,
-                  color:
-                    currentWeek.remainingNeeds < 0
-                      ? 'var(--status-danger-fg)'
-                      : 'var(--text-primary)',
+                  padding: '10px 12px',
+                  borderRadius: 'var(--radius-control)',
+                  background: 'var(--bg-subtle)',
                 }}
               >
-                {formatRub(currentWeek.remainingNeeds)}
+                <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>{item.label}</div>
+                <div
+                  className="num"
+                  style={{
+                    fontSize: 20,
+                    fontWeight: 700,
+                    marginTop: 2,
+                    color:
+                      item.remaining < 0 ? 'var(--status-danger-fg)' : 'var(--text-primary)',
+                  }}
+                >
+                  {formatRub(item.remaining)}
+                </div>
+                <div className="num" style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>
+                  из {formatRub(item.limit)}
+                </div>
               </div>
-              <div className="num" style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>
-                из {formatRub(currentWeek.needsLimit)}
-              </div>
-            </div>
-
-            <div
-              style={{
-                padding: '10px 12px',
-                borderRadius: 'var(--radius-control)',
-                background: 'var(--bg-subtle)',
-              }}
-            >
-              <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>Осталось на Желания</div>
-              <div
-                className="num"
-                style={{
-                  fontSize: 20,
-                  fontWeight: 700,
-                  marginTop: 2,
-                  color:
-                    currentWeek.remainingWants < 0
-                      ? 'var(--status-danger-fg)'
-                      : 'var(--text-primary)',
-                }}
-              >
-                {formatRub(currentWeek.remainingWants)}
-              </div>
-              <div className="num" style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>
-                из {formatRub(currentWeek.wantsLimit)}
-              </div>
-            </div>
+            ))}
           </div>
 
           <div
+            className="row-between"
             style={{
               padding: '10px 12px',
               borderRadius: 'var(--radius-control)',
               background: 'var(--accent-soft)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              gap: 10,
-              flexWrap: 'wrap',
             }}
           >
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <div className="row">
               <Coins size={16} color="var(--accent)" />
               <span style={{ fontSize: 13, fontWeight: 600 }}>
                 Отложить в {MONTH_NAMES_RU[selectedMonthIndex]}:
@@ -254,17 +199,9 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
         </div>
       </div>
 
-      {/* Emergency Fund Cushions */}
       <div className="card">
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            marginBottom: 12,
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+        <div className="row-between" style={{ marginBottom: 12 }}>
+          <div className="row">
             <ShieldCheck size={18} color="var(--accent)" />
             <span style={{ fontWeight: 700, fontSize: 15 }}>Подушка безопасности</span>
           </div>
@@ -277,17 +214,16 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
           {summary.cushions.map((c) => (
             <div
               key={c.goal.id}
+              className="stack-sm"
               style={{
                 padding: 12,
                 borderRadius: 'var(--radius-control)',
                 border: '1px solid var(--border-subtle)',
                 background: 'var(--bg-subtle)',
-                display: 'flex',
-                flexDirection: 'column',
                 gap: 8,
               }}
             >
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
+              <div className="row-between" style={{ alignItems: 'flex-start' }}>
                 <div>
                   <div style={{ fontWeight: 600, fontSize: 13.5 }}>{c.goal.title}</div>
                   <div style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>
@@ -313,8 +249,8 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
               </div>
 
               <div
-                className="num"
-                style={{ fontSize: 12, color: 'var(--text-secondary)', display: 'flex', justifyContent: 'space-between' }}
+                className="num row-between"
+                style={{ fontSize: 12, color: 'var(--text-secondary)' }}
               >
                 <span>Сейчас: {formatRub(c.current)}</span>
                 <span>{c.completed ? 'Цель закрыта' : `Осталось: ${formatRub(c.remaining)}`}</span>
@@ -324,7 +260,6 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
         </div>
       </div>
 
-      {/* Chart */}
       <div className="card">
         <KopilkaChart
           months={summary.months}

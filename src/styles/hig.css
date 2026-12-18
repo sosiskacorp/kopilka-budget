@@ -109,12 +109,6 @@
   line-height: 1.15;
 }
 
-[data-platform='ios'] .ios-subtitle {
-  font-size: 13px;
-  color: var(--text-secondary);
-  margin-top: 2px;
-}
-
 [data-platform='ios'] .ios-content {
   padding: 14px 16px 24px;
   display: flex;

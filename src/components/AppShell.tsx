@@ -1,0 +1,219 @@
+import React from 'react';
+import {
+  CalendarRange,
+  FileSpreadsheet,
+  LayoutDashboard,
+  Plus,
+  RefreshCw,
+  Settings,
+  TableProperties,
+  Wallet,
+  WifiOff,
+} from 'lucide-react';
+
+export type TabId = 'overview' | 'weekly' | 'plan' | 'settings';
+
+const TAB_TITLES: Record<TabId, string> = {
+  overview: 'Обзор',
+  weekly: 'Недели',
+  plan: 'План на год',
+  settings: 'Настройки',
+};
+
+const NAV_ITEMS: { id: TabId; label: string; icon: React.ReactNode }[] = [
+  { id: 'overview', label: 'Обзор', icon: <LayoutDashboard size={18} /> },
+  { id: 'weekly', label: 'Недели', icon: <CalendarRange size={18} /> },
+  { id: 'plan', label: 'План', icon: <TableProperties size={18} /> },
+  { id: 'settings', label: 'Настройки', icon: <Settings size={18} /> },
+];
+
+interface AppShellProps {
+  platform: 'ios' | 'windows';
+  activeTab: TabId;
+  onSelectTab: (tab: TabId) => void;
+  activeYear: number;
+  availableYears: number[];
+  onSelectYear: (year: number) => void;
+  isOnline: boolean;
+  canSync: boolean;
+  isSyncing: boolean;
+  onSyncNow: () => void;
+  onExportExcel: () => void;
+  onOpenActualBalance: () => void;
+  onOpenAddExpense: () => void;
+  children: React.ReactNode;
+}
+
+export const AppShell: React.FC<AppShellProps> = (props) => {
+  if (props.platform === 'ios') {
+    return (
+      <div className="ios-shell">
+        <header className="ios-navbar">
+          <div className="ios-navbar-top">
+            <div className="row" style={{ gap: 6 }}>
+              <span className="pill pill-accent">{props.activeYear}</span>
+              {!props.isOnline && (
+                <span className="pill pill-warn">
+                  <WifiOff size={12} /> Оффлайн
+                </span>
+              )}
+            </div>
+            <div className="row">
+              {props.canSync && props.isOnline && (
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  onClick={props.onSyncNow}
+                  disabled={props.isSyncing}
+                  aria-label="Синхронизировать"
+                >
+                  <RefreshCw size={15} />
+                </button>
+              )}
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                onClick={props.onOpenAddExpense}
+              >
+                <Plus size={14} /> Трата
+              </button>
+            </div>
+          </div>
+          <h1 className="ios-large-title">{TAB_TITLES[props.activeTab]}</h1>
+        </header>
+
+        <main className="ios-content">{props.children}</main>
+
+        <nav className="ios-tabbar" aria-label="Основная навигация">
+          {NAV_ITEMS.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              className={`ios-tab-btn ${props.activeTab === item.id ? 'active' : ''}`}
+              onClick={() => props.onSelectTab(item.id)}
+            >
+              {item.icon}
+              <span>{item.label}</span>
+            </button>
+          ))}
+        </nav>
+      </div>
+    );
+  }
+
+  return (
+    <div className="win-shell">
+      <aside className="win-nav" aria-label="Боковая панель">
+        <div className="win-brand">
+          <div
+            style={{
+              width: 32,
+              height: 32,
+              borderRadius: 8,
+              background: 'linear-gradient(135deg, #0F766E, #0284C7)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              color: '#fff',
+              fontWeight: 800,
+            }}
+          >
+            ₽
+          </div>
+          <div>
+            <div style={{ fontWeight: 700, fontSize: 14.5 }}>Копилка 50/30/20</div>
+            <div style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>
+              Бюджет {props.activeYear}
+            </div>
+          </div>
+        </div>
+
+        {NAV_ITEMS.map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            className={`win-nav-item ${props.activeTab === item.id ? 'active' : ''}`}
+            onClick={() => props.onSelectTab(item.id)}
+          >
+            {item.icon}
+            <span>{item.label}</span>
+          </button>
+        ))}
+
+        <div style={{ marginTop: 'auto', padding: '12px 8px 4px' }}>
+          <div
+            style={{
+              fontSize: 11.5,
+              color: 'var(--text-secondary)',
+              display: 'flex',
+              alignItems: 'center',
+              gap: 6,
+            }}
+          >
+            <span
+              style={{
+                width: 8,
+                height: 8,
+                borderRadius: 99,
+                background: props.isOnline ? 'var(--status-success-fg)' : 'var(--status-warn-fg)',
+              }}
+            />
+            {props.isOnline ? 'Оффлайн-база готова · В сети' : 'Автономный режим (оффлайн)'}
+          </div>
+        </div>
+      </aside>
+
+      <div className="win-main">
+        <header className="win-commandbar">
+          <div className="row" style={{ gap: 10 }}>
+            <h1 style={{ margin: 0, fontSize: 20, fontWeight: 700 }}>
+              {TAB_TITLES[props.activeTab]}
+            </h1>
+            <select
+              aria-label="Активный год"
+              className="input"
+              style={{ width: 'auto', padding: '4px 10px', fontSize: 13 }}
+              value={props.activeYear}
+              onChange={(e) => props.onSelectYear(Number(e.target.value))}
+            >
+              {props.availableYears.map((y) => (
+                <option key={y} value={y}>
+                  {y} г.
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="row">
+            {props.canSync && (
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={props.onSyncNow}
+                disabled={!props.isOnline || props.isSyncing}
+              >
+                <RefreshCw size={14} />
+                {props.isSyncing ? 'Синк...' : 'Синхронизация'}
+              </button>
+            )}
+            <button type="button" className="btn btn-secondary btn-sm" onClick={props.onExportExcel}>
+              <FileSpreadsheet size={14} /> Экспорт .xlsx
+            </button>
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={props.onOpenActualBalance}
+            >
+              <Wallet size={14} /> Остаток копилки
+            </button>
+            <button type="button" className="btn btn-primary btn-sm" onClick={props.onOpenAddExpense}>
+              <Plus size={14} /> Записать трату
+            </button>
+          </div>
+        </header>
+
+        <main className="win-content">{props.children}</main>
+      </div>
+    </div>
+  );
+};

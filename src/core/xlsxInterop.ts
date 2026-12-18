@@ -4,52 +4,31 @@ import {
   WEEK_LABELS_RU,
   computeWeeklyMonth,
   computeYearSummary,
+} from './budgetEngine';
+import {
   createEmptyMonth,
   createEmptyWeek,
   createTemplateDocument,
   createYearPlan,
   ts,
-} from './budgetEngine';
+} from './factories';
+import { parseOptionalNumber, parsePositiveNumber, parseShare } from './numbers';
 import type { BudgetDocument, CushionGoal, WeekIndex, YearPlan } from './types';
 
 function cellVal(sheet: XLSX.WorkSheet, addr: string): unknown {
   return sheet[addr]?.v;
 }
 
-function parseNumber(val: unknown, fallback = 0): number {
-  if (typeof val === 'number' && Number.isFinite(val)) return val;
-  if (typeof val === 'string') {
-    const cleaned = val
-      .replace(/[^\d.,\-−]/g, '')
-      .replace('−', '-')
-      .replace(',', '.');
-    const num = Number(cleaned);
-    return Number.isFinite(num) ? num : fallback;
-  }
-  return fallback;
-}
-
-function parseOptionalNumber(val: unknown): number | null {
-  if (val === undefined || val === null || val === '') return null;
-  if (typeof val === 'number' && Number.isFinite(val)) return val;
-  if (typeof val === 'string') {
-    const trimmed = val.trim();
-    if (!trimmed) return null;
-    const cleaned = trimmed
-      .replace(/[^\d.,\-−]/g, '')
-      .replace('−', '-')
-      .replace(',', '.');
-    const num = Number(cleaned);
-    return Number.isFinite(num) ? num : null;
-  }
-  return null;
-}
-
-function parseShare(val: unknown, fallback: number): number {
-  const num = parseNumber(val, fallback);
-  if (num > 1 && num <= 100) return num / 100;
-  if (num >= 0 && num <= 1) return num;
-  return fallback;
+function setSheetCell(
+  sheet: XLSX.WorkSheet,
+  addr: string,
+  v: string | number,
+  opts?: { f?: string; z?: string },
+): void {
+  const cell: XLSX.CellObject = { t: typeof v === 'number' ? 'n' : 's', v };
+  if (opts?.f) cell.f = opts.f;
+  if (opts?.z) cell.z = opts.z;
+  sheet[addr] = cell;
 }
 
 export function importFromWorkbook(
@@ -77,7 +56,7 @@ export function importFromWorkbook(
     ? structuredClone(existingDoc)
     : createTemplateDocument(deviceId, year);
 
-  const startingBalance = parseNumber(cellVal(sheet, 'C5'), 0);
+  const startingBalance = parsePositiveNumber(cellVal(sheet, 'C5'), 0);
   const needsShare = parseShare(cellVal(sheet, 'C6'), 0.5);
   const wantsShare = parseShare(cellVal(sheet, 'C7'), 0.3);
 
@@ -89,7 +68,6 @@ export function importFromWorkbook(
   plan.needsShare = ts(needsShare, deviceId, now);
   plan.wantsShare = ts(wantsShare, deviceId, now);
 
-  // Import cushions from F6:H8 if present
   const cushionKeys = ['cushion-mini', 'cushion-base', 'cushion-full'];
   const parsedCushions: CushionGoal[] = [];
   for (let row = 6; row <= 8; row++) {
@@ -109,32 +87,28 @@ export function importFromWorkbook(
       });
     }
   }
-  if (parsedCushions.length > 0) {
-    for (const c of parsedCushions) {
-      baseDoc.cushions[c.id] = c;
-    }
+  for (const c of parsedCushions) {
+    baseDoc.cushions[c.id] = c;
   }
 
-  // Import 12 months from rows 12..23
   for (let i = 0; i < 12; i++) {
     const row = 12 + i;
     const month = plan.months[i] ?? createEmptyMonth(i, deviceId, now);
-    month.advance = ts(parseNumber(cellVal(sheet, `B${row}`), 0), deviceId, now);
-    month.salary = ts(parseNumber(cellVal(sheet, `C${row}`), 0), deviceId, now);
-    month.extra = ts(parseNumber(cellVal(sheet, `D${row}`), 0), deviceId, now);
+    month.advance = ts(parsePositiveNumber(cellVal(sheet, `B${row}`), 0), deviceId, now);
+    month.salary = ts(parsePositiveNumber(cellVal(sheet, `C${row}`), 0), deviceId, now);
+    month.extra = ts(parsePositiveNumber(cellVal(sheet, `D${row}`), 0), deviceId, now);
     month.actualBalance = ts(parseOptionalNumber(cellVal(sheet, `L${row}`)), deviceId, now);
     month.note = ts(String(cellVal(sheet, `P${row}`) ?? '').trim(), deviceId, now);
     plan.months[i] = month;
   }
 
-  // Import weekly sheet if present (C5:C8 manual needs, E5:E8 manual wants, G5:G8 comment)
   const weeklySheetName = wb.SheetNames.find((name) => /недел/i.test(name));
   if (weeklySheetName) {
     const wSheet = wb.Sheets[weeklySheetName];
     for (let w = 0; w < 4; w++) {
       const row = 5 + w;
-      const manualNeeds = parseNumber(cellVal(wSheet, `C${row}`), 0);
-      const manualWants = parseNumber(cellVal(wSheet, `E${row}`), 0);
+      const manualNeeds = parsePositiveNumber(cellVal(wSheet, `C${row}`), 0);
+      const manualWants = parsePositiveNumber(cellVal(wSheet, `E${row}`), 0);
       const comment = String(cellVal(wSheet, `G${row}`) ?? '').trim();
 
       const existingIdx = plan.weeks.findIndex(
@@ -148,11 +122,8 @@ export function importFromWorkbook(
       updatedWeek.manualWants = ts(manualWants, deviceId, now);
       updatedWeek.comment = ts(comment, deviceId, now);
 
-      if (existingIdx >= 0) {
-        plan.weeks[existingIdx] = updatedWeek;
-      } else {
-        plan.weeks.push(updatedWeek);
-      }
+      if (existingIdx >= 0) plan.weeks[existingIdx] = updatedWeek;
+      else plan.weeks.push(updatedWeek);
     }
   }
 
@@ -172,115 +143,94 @@ export function exportToWorkbook(
 
   const wb = XLSX.utils.book_new();
   const sheetName = `Бюджет ${year}`;
-
   const ws: XLSX.WorkSheet = {};
-  const setCell = (
-    addr: string,
-    v: string | number,
-    t: 's' | 'n' = typeof v === 'number' ? 'n' : 's',
-    f?: string,
-    z?: string,
-  ) => {
-    const cell: XLSX.CellObject = { t, v };
-    if (f) cell.f = f;
-    if (z) cell.z = z;
-    ws[addr] = cell;
-  };
 
-  setCell('A1', `УМНЫЙ ГОДОВОЙ БЮДЖЕТ 50/30/20 И ТРЕКЕР ИНВЕСТКОПИЛКИ (${year})`);
-  setCell(
+  setSheetCell(ws, 'A1', `УМНЫЙ ГОДОВОЙ БЮДЕТ 50/30/20 И ТРЕКЕР ИНВЕСТКОПИЛКИ (${year})`);
+  setSheetCell(
+    ws,
     'A2',
     'Синие ячейки — для ввода (доход и реальный остаток Инвесткопилки раз в месяц). Всё остальное пересчитывается автоматически.',
   );
+  setSheetCell(ws, 'A4', '1. БАЗОВЫЕ НАСТРОЙКИ');
+  setSheetCell(ws, 'F4', '2. ОРИЕНТИРЫ ПОДУШКИ БЕЗОПАСНОСТИ');
+  setSheetCell(ws, 'M4', '3. СВОДКА ЗА ГОД');
 
-  setCell('A4', '1. БАЗОВЫЕ НАСТРОЙКИ');
-  setCell('F4', '2. ОРИЕНТИРЫ ПОДУШКИ БЕЗОПАСНОСТИ');
-  setCell('M4', '3. СВОДКА ЗА ГОД');
+  setSheetCell(ws, 'A5', 'Стартовый остаток Инвесткопилки');
+  setSheetCell(ws, 'C5', summary.startingBalance, { z: '#,##0.00" ₽"' });
+  setSheetCell(ws, 'A6', 'Доля «Нужды»');
+  setSheetCell(ws, 'C6', summary.needsShare, { z: '0%' });
+  setSheetCell(ws, 'A7', 'Доля «Желания»');
+  setSheetCell(ws, 'C7', summary.wantsShare, { z: '0%' });
+  setSheetCell(ws, 'A8', 'Доля «Накопления»');
+  setSheetCell(ws, 'C8', summary.savingsShare, { f: '1-C6-C7', z: '0%' });
 
-  setCell('A5', `Стартовый остаток Инвесткопилки`);
-  setCell('C5', summary.startingBalance, 'n', undefined, '#,##0.00" ₽"');
-
-  setCell('A6', 'Доля «Нужды»');
-  setCell('C6', summary.needsShare, 'n', undefined, '0%');
-
-  setCell('A7', 'Доля «Желания»');
-  setCell('C7', summary.wantsShare, 'n', undefined, '0%');
-
-  setCell('A8', 'Доля «Накопления»');
-  setCell('C8', summary.savingsShare, 'n', '1-C6-C7', '0%');
-
-  setCell('F5', 'Уровень финансовой подушки');
-  setCell('H5', 'Цель, ₽');
-  setCell('I5', 'Сейчас, ₽');
-  setCell('J5', 'Осталось, ₽');
-  setCell('K5', 'Статус');
+  setSheetCell(ws, 'F5', 'Уровень финансовой подушки');
+  setSheetCell(ws, 'H5', 'Цель, ₽');
+  setSheetCell(ws, 'I5', 'Сейчас, ₽');
+  setSheetCell(ws, 'J5', 'Осталось, ₽');
+  setSheetCell(ws, 'K5', 'Статус');
 
   summary.cushions.slice(0, 3).forEach((c, idx) => {
     const r = 6 + idx;
-    setCell(`F${r}`, c.goal.title);
-    setCell(`H${r}`, c.goal.target, 'n', undefined, '#,##0" ₽"');
-    setCell(`I${r}`, c.current, 'n', 'MAX(C5,MAX(L12:L23))', '#,##0" ₽"');
-    setCell(`J${r}`, c.remaining, 'n', `MAX(0,H${r}-I${r})`, '#,##0" ₽"');
-    setCell(`K${r}`, c.completed ? '✅ Выполнено' : 'В процессе', 's', `IF(I${r}>=H${r},"✅ Выполнено","В процессе")`);
+    setSheetCell(ws, `F${r}`, c.goal.title);
+    setSheetCell(ws, `H${r}`, c.goal.target, { z: '#,##0" ₽"' });
+    setSheetCell(ws, `I${r}`, c.current, { f: 'MAX(C5,MAX(L12:L23))', z: '#,##0" ₽"' });
+    setSheetCell(ws, `J${r}`, c.remaining, { f: `MAX(0,H${r}-I${r})`, z: '#,##0" ₽"' });
+    setSheetCell(ws, `K${r}`, c.completed ? '✅ Выполнено' : 'В процессе', {
+      f: `IF(I${r}>=H${r},"✅ Выполнено","В процессе")`,
+    });
   });
 
-  setCell('M5', 'Общий доход за год');
-  setCell('O5', summary.totalIncome, 'n', 'E24', '#,##0" ₽"');
-  setCell('M6', 'План пополнений копилки');
-  setCell('O6', summary.totalSavingsPlan, 'n', 'H24', '#,##0" ₽"');
-  setCell('M7', 'Факт пополнений за год');
-  setCell('O7', summary.totalActualGain, 'n', 'SUM(M12:M23)', '#,##0" ₽"');
-  setCell('M8', 'Итоговый баланс копилки');
-  setCell('O8', summary.currentBalance, 'n', 'MAX(C5,MAX(L12:L23))', '#,##0.00" ₽"');
+  setSheetCell(ws, 'M5', 'Общий доход за год');
+  setSheetCell(ws, 'O5', summary.totalIncome, { f: 'E24', z: '#,##0" ₽"' });
+  setSheetCell(ws, 'M6', 'План пополнений копилки');
+  setSheetCell(ws, 'O6', summary.totalSavingsPlan, { f: 'H24', z: '#,##0" ₽"' });
+  setSheetCell(ws, 'M7', 'Факт пополнений за год');
+  setSheetCell(ws, 'O7', summary.totalActualGain, { f: 'SUM(M12:M23)', z: '#,##0" ₽"' });
+  setSheetCell(ws, 'M8', 'Итоговый баланс копилки');
+  setSheetCell(ws, 'O8', summary.currentBalance, { f: 'MAX(C5,MAX(L12:L23))', z: '#,##0.00" ₽"' });
 
-  setCell('A10', `4. ПОМЕСЯЧНЫЙ ПЛАН И ФАКТ НА ${year} ГОД`);
+  setSheetCell(ws, 'A10', `4. ПОМЕСЯЧНЫЙ ПЛАН И ФАКТ НА ${year} ГОД`);
   const headers = [
-    'Месяц',
-    'Аванс, ₽',
-    'Зарплата, ₽',
-    'Доп. доход, ₽',
-    'Итого доход, ₽',
-    'Нужды — План, ₽',
-    'Желания — План, ₽',
-    'Копилка — План, ₽',
-    'Отложить с аванса, ₽',
-    'Отложить с ЗП, ₽',
-    'Прогноз остатка копилки, ₽',
-    'Факт остатка Инвесткопилки, ₽',
-    'Прирост за мес., ₽',
-    'Разница Факт vs План, ₽',
-    'Статус цели',
-    'Заметки / крупные траты',
+    'Месяц', 'Аванс, ₽', 'Зарплата, ₽', 'Доп. доход, ₽', 'Итого доход, ₽',
+    'Нужды — План, ₽', 'Желания — План, ₽', 'Копилка — План, ₽',
+    'Отложить с аванса, ₽', 'Отложить с ЗП, ₽', 'Прогноз остатка копилки, ₽',
+    'Факт остатка Инвесткопилки, ₽', 'Прирост за мес., ₽', 'Разница Факт vs План, ₽',
+    'Статус цели', 'Заметки / крупные траты',
   ];
   const cols = 'ABCDEFGHIJKLMNOP'.split('');
-  headers.forEach((h, idx) => setCell(`${cols[idx]}11`, h));
+  headers.forEach((h, idx) => setSheetCell(ws, `${cols[idx]}11`, h));
 
   summary.months.forEach((m, idx) => {
     const r = 12 + idx;
-    setCell(`A${r}`, `${MONTH_NAMES_RU[idx]} ${year}`);
-    setCell(`B${r}`, m.advance, 'n', undefined, '#,##0');
-    setCell(`C${r}`, m.salary, 'n', undefined, '#,##0');
-    setCell(`D${r}`, m.extra, 'n', undefined, '#,##0');
-    setCell(`E${r}`, m.totalIncome, 'n', `SUM(B${r}:D${r})`, '#,##0');
-    setCell(`F${r}`, m.needsPlan, 'n', `E${r}*$C$6`, '#,##0');
-    setCell(`G${r}`, m.wantsPlan, 'n', `E${r}*$C$7`, '#,##0');
-    setCell(`H${r}`, m.savingsPlan, 'n', `E${r}*$C$8`, '#,##0');
-    setCell(`I${r}`, m.saveFromAdvance, 'n', `B${r}*$C$8`, '#,##0');
-    setCell(`J${r}`, m.saveFromSalary, 'n', `(C${r}+D${r})*$C$8`, '#,##0');
+    setSheetCell(ws, `A${r}`, `${MONTH_NAMES_RU[idx]} ${year}`);
+    setSheetCell(ws, `B${r}`, m.advance, { z: '#,##0' });
+    setSheetCell(ws, `C${r}`, m.salary, { z: '#,##0' });
+    setSheetCell(ws, `D${r}`, m.extra, { z: '#,##0' });
+    setSheetCell(ws, `E${r}`, m.totalIncome, { f: `SUM(B${r}:D${r})`, z: '#,##0' });
+    setSheetCell(ws, `F${r}`, m.needsPlan, { f: `E${r}*$C$6`, z: '#,##0' });
+    setSheetCell(ws, `G${r}`, m.wantsPlan, { f: `E${r}*$C$7`, z: '#,##0' });
+    setSheetCell(ws, `H${r}`, m.savingsPlan, { f: `E${r}*$C$8`, z: '#,##0' });
+    setSheetCell(ws, `I${r}`, m.saveFromAdvance, { f: `B${r}*$C$8`, z: '#,##0' });
+    setSheetCell(ws, `J${r}`, m.saveFromSalary, { f: `(C${r}+D${r})*$C$8`, z: '#,##0' });
 
-    const forecastFormula = idx === 0 ? `$C$5+H12` : `IF(ISNUMBER(L${r - 1}),L${r - 1}+H${r},K${r - 1}+H${r})`;
-    setCell(`K${r}`, m.forecastBalance, 'n', forecastFormula, '#,##0.00');
+    const forecastFormula =
+      idx === 0 ? '$C$5+H12' : `IF(ISNUMBER(L${r - 1}),L${r - 1}+H${r},K${r - 1}+H${r})`;
+    setSheetCell(ws, `K${r}`, m.forecastBalance, { f: forecastFormula, z: '#,##0.00' });
 
     if (m.actualBalance !== null) {
-      setCell(`L${r}`, m.actualBalance, 'n', undefined, '#,##0.00');
+      setSheetCell(ws, `L${r}`, m.actualBalance, { z: '#,##0.00' });
     }
 
     const gainFormula =
       idx === 0
-        ? `IF(ISNUMBER(L12),L12-$C$5,0)`
+        ? 'IF(ISNUMBER(L12),L12-$C$5,0)'
         : `IF(ISNUMBER(L${r}),L${r}-IF(ISNUMBER(L${r - 1}),L${r - 1},K${r - 1}),0)`;
-    setCell(`M${r}`, m.monthlyGain, 'n', gainFormula, '+#,##0.00;-#,##0.00;0');
-    setCell(`N${r}`, m.diffActualVsPlan, 'n', `IF(ISNUMBER(L${r}),M${r}-H${r},0)`, '+#,##0.00;-#,##0.00;0');
+    setSheetCell(ws, `M${r}`, m.monthlyGain, { f: gainFormula, z: '+#,##0.00;-#,##0.00;0' });
+    setSheetCell(ws, `N${r}`, m.diffActualVsPlan, {
+      f: `IF(ISNUMBER(L${r}),M${r}-H${r},0)`,
+      z: '+#,##0.00;-#,##0.00;0',
+    });
 
     const statusText =
       m.status === 'pending'
@@ -288,139 +238,86 @@ export function exportToWorkbook(
         : m.status === 'on_track'
           ? '🔥 В графике / выше'
           : '⚠️ Ниже плана';
-    setCell(
-      `O${r}`,
-      statusText,
-      's',
-      `IF(NOT(ISNUMBER(L${r})),"⏳ Ожидает ввод",IF(M${r}>=H${r},"🔥 В графике / выше","⚠️ Ниже плана"))`,
-    );
-    if (m.note) {
-      setCell(`P${r}`, m.note);
-    }
+    setSheetCell(ws, `O${r}`, statusText, {
+      f: `IF(NOT(ISNUMBER(L${r})),"⏳ Ожидает ввод",IF(M${r}>=H${r},"🔥 В графике / выше","⚠️ Ниже плана"))`,
+    });
+    if (m.note) setSheetCell(ws, `P${r}`, m.note);
   });
 
-  setCell('A24', 'ИТОГО ЗА ГОД');
-  setCell('B24', summary.totalAdvance, 'n', 'SUM(B12:B23)', '#,##0');
-  setCell('C24', summary.totalSalary, 'n', 'SUM(C12:C23)', '#,##0');
-  setCell('D24', summary.totalExtra, 'n', 'SUM(D12:D23)', '#,##0');
-  setCell('E24', summary.totalIncome, 'n', 'SUM(E12:E23)', '#,##0');
-  setCell('F24', summary.totalNeedsPlan, 'n', 'SUM(F12:F23)', '#,##0');
-  setCell('G24', summary.totalWantsPlan, 'n', 'SUM(G12:G23)', '#,##0');
-  setCell('H24', summary.totalSavingsPlan, 'n', 'SUM(H12:H23)', '#,##0');
-  setCell('I24', summary.totalSaveFromAdvance, 'n', 'SUM(I12:I23)', '#,##0');
-  setCell('J24', summary.totalSaveFromSalary, 'n', 'SUM(J12:J23)', '#,##0');
-  setCell('K24', summary.finalForecastBalance, 'n', 'K23', '#,##0.00');
-  setCell('L24', summary.currentBalance, 'n', 'MAX(L12:L23)', '#,##0.00');
-  setCell('M24', summary.totalActualGain, 'n', 'SUM(M12:M23)', '#,##0');
-  setCell('N24', summary.totalDiffVsPlan, 'n', 'SUM(N12:N23)', '#,##0');
-  setCell('O24', `${summary.filledMonthsCount} из 12 мес.`, 's', 'COUNT(L12:L23)&" из 12 мес."');
+  setSheetCell(ws, 'A24', 'ИТОГО ЗА ГОД');
+  setSheetCell(ws, 'B24', summary.totalAdvance, { f: 'SUM(B12:B23)', z: '#,##0' });
+  setSheetCell(ws, 'C24', summary.totalSalary, { f: 'SUM(C12:C23)', z: '#,##0' });
+  setSheetCell(ws, 'D24', summary.totalExtra, { f: 'SUM(D12:D23)', z: '#,##0' });
+  setSheetCell(ws, 'E24', summary.totalIncome, { f: 'SUM(E12:E23)', z: '#,##0' });
+  setSheetCell(ws, 'F24', summary.totalNeedsPlan, { f: 'SUM(F12:F23)', z: '#,##0' });
+  setSheetCell(ws, 'G24', summary.totalWantsPlan, { f: 'SUM(G12:G23)', z: '#,##0' });
+  setSheetCell(ws, 'H24', summary.totalSavingsPlan, { f: 'SUM(H12:H23)', z: '#,##0' });
+  setSheetCell(ws, 'I24', summary.totalSaveFromAdvance, { f: 'SUM(I12:I23)', z: '#,##0' });
+  setSheetCell(ws, 'J24', summary.totalSaveFromSalary, { f: 'SUM(J12:J23)', z: '#,##0' });
+  setSheetCell(ws, 'K24', summary.finalForecastBalance, { f: 'K23', z: '#,##0.00' });
+  setSheetCell(ws, 'L24', summary.currentBalance, { f: 'MAX(L12:L23)', z: '#,##0.00' });
+  setSheetCell(ws, 'M24', summary.totalActualGain, { f: 'SUM(M12:M23)', z: '#,##0' });
+  setSheetCell(ws, 'N24', summary.totalDiffVsPlan, { f: 'SUM(N12:N23)', z: '#,##0' });
+  setSheetCell(ws, 'O24', `${summary.filledMonthsCount} из 12 мес.`, {
+    f: 'COUNT(L12:L23)&" из 12 мес."',
+  });
 
   ws['!ref'] = 'A1:P24';
   ws['!merges'] = [
-    XLSX.utils.decode_range('A1:P1'),
-    XLSX.utils.decode_range('A2:P2'),
-    XLSX.utils.decode_range('A4:D4'),
-    XLSX.utils.decode_range('F4:K4'),
-    XLSX.utils.decode_range('M4:P4'),
-    XLSX.utils.decode_range('A5:B5'),
-    XLSX.utils.decode_range('A6:B6'),
-    XLSX.utils.decode_range('A7:B7'),
-    XLSX.utils.decode_range('A8:B8'),
-    XLSX.utils.decode_range('F5:G5'),
-    XLSX.utils.decode_range('F6:G6'),
-    XLSX.utils.decode_range('F7:G7'),
-    XLSX.utils.decode_range('F8:G8'),
-    XLSX.utils.decode_range('M5:N5'),
-    XLSX.utils.decode_range('O5:P5'),
-    XLSX.utils.decode_range('M6:N6'),
-    XLSX.utils.decode_range('O6:P6'),
-    XLSX.utils.decode_range('M7:N7'),
-    XLSX.utils.decode_range('O7:P7'),
-    XLSX.utils.decode_range('M8:N8'),
-    XLSX.utils.decode_range('O8:P8'),
-    XLSX.utils.decode_range('A10:P10'),
-  ];
+    'A1:P1', 'A2:P2', 'A4:D4', 'F4:K4', 'M4:P4', 'A5:B5', 'A6:B6', 'A7:B7', 'A8:B8',
+    'F5:G5', 'F6:G6', 'F7:G7', 'F8:G8', 'M5:N5', 'O5:P5', 'M6:N6', 'O6:P6',
+    'M7:N7', 'O7:P7', 'M8:N8', 'O8:P8', 'A10:P10',
+  ].map((r) => XLSX.utils.decode_range(r));
   ws['!cols'] = [
-    { wch: 18 },
-    { wch: 14 },
-    { wch: 14 },
-    { wch: 14 },
-    { wch: 16 },
-    { wch: 16 },
-    { wch: 16 },
-    { wch: 16 },
-    { wch: 16 },
-    { wch: 16 },
-    { wch: 20 },
-    { wch: 20 },
-    { wch: 16 },
-    { wch: 18 },
-    { wch: 20 },
-    { wch: 30 },
+    { wch: 18 }, { wch: 14 }, { wch: 14 }, { wch: 14 }, { wch: 16 },
+    { wch: 16 }, { wch: 16 }, { wch: 16 }, { wch: 16 }, { wch: 16 },
+    { wch: 20 }, { wch: 20 }, { wch: 16 }, { wch: 18 }, { wch: 20 }, { wch: 30 },
   ];
-
   XLSX.utils.book_append_sheet(wb, ws, sheetName);
 
-  // Sheet 2: Weekly Control for selected month
   const weekly = computeWeeklyMonth(plan, summary.months[weekMonthIndex], doc.expenses, weekMonthIndex);
   const ws2: XLSX.WorkSheet = {};
-  const setCell2 = (
-    addr: string,
-    v: string | number,
-    t: 's' | 'n' = typeof v === 'number' ? 'n' : 's',
-    f?: string,
-    z?: string,
-  ) => {
-    const cell: XLSX.CellObject = { t, v };
-    if (f) cell.f = f;
-    if (z) cell.z = z;
-    ws2[addr] = cell;
-  };
-
-  setCell2('A1', `НЕДЕЛЬНЫЙ КОНТРОЛЬ ТРАТ (${MONTH_NAMES_RU[weekMonthIndex].toUpperCase()} ${year})`);
-  setCell2(
+  setSheetCell(ws2, 'A1', `НЕДЕЛЬНЫЙ КОНТРОЛЬ ТРАТ (${MONTH_NAMES_RU[weekMonthIndex].toUpperCase()} ${year})`);
+  setSheetCell(
+    ws2,
     'A2',
     `Лимиты месяца: Нужды ${Math.round(summary.months[weekMonthIndex].needsPlan)} ₽ и Желания ${Math.round(summary.months[weekMonthIndex].wantsPlan)} ₽.`,
   );
-  setCell2('A4', 'Неделя месяца');
-  setCell2('B4', 'Лимит Нужды, ₽');
-  setCell2('C4', 'Факт Нужды, ₽');
-  setCell2('D4', 'Лимит Желания, ₽');
-  setCell2('E4', 'Факт Желания, ₽');
-  setCell2('F4', 'Остаток бюджета недели, ₽');
-  setCell2('G4', 'Комментарий');
+  setSheetCell(ws2, 'A4', 'Неделя месяца');
+  setSheetCell(ws2, 'B4', 'Лимит Нужды, ₽');
+  setSheetCell(ws2, 'C4', 'Факт Нужды, ₽');
+  setSheetCell(ws2, 'D4', 'Лимит Желания, ₽');
+  setSheetCell(ws2, 'E4', 'Факт Желания, ₽');
+  setSheetCell(ws2, 'F4', 'Остаток бюджета недели, ₽');
+  setSheetCell(ws2, 'G4', 'Комментарий');
 
   const monthRow = 12 + weekMonthIndex;
   weekly.weeks.forEach((w, idx) => {
     const r = 5 + idx;
-    setCell2(`A${r}`, WEEK_LABELS_RU[idx]);
-    setCell2(`B${r}`, w.needsLimit, 'n', `'${sheetName}'!F${monthRow}/4`, '#,##0');
-    setCell2(`C${r}`, w.actualNeeds, 'n', undefined, '#,##0');
-    setCell2(`D${r}`, w.wantsLimit, 'n', `'${sheetName}'!G${monthRow}/4`, '#,##0');
-    setCell2(`E${r}`, w.actualWants, 'n', undefined, '#,##0');
-    setCell2(`F${r}`, w.remainingTotal, 'n', `(B${r}+D${r})-(C${r}+E${r})`, '+#,##0;-#,##0;0');
-    if (w.comment) setCell2(`G${r}`, w.comment);
+    setSheetCell(ws2, `A${r}`, WEEK_LABELS_RU[idx]);
+    setSheetCell(ws2, `B${r}`, w.needsLimit, { f: `'${sheetName}'!F${monthRow}/4`, z: '#,##0' });
+    setSheetCell(ws2, `C${r}`, w.actualNeeds, { z: '#,##0' });
+    setSheetCell(ws2, `D${r}`, w.wantsLimit, { f: `'${sheetName}'!G${monthRow}/4`, z: '#,##0' });
+    setSheetCell(ws2, `E${r}`, w.actualWants, { z: '#,##0' });
+    setSheetCell(ws2, `F${r}`, w.remainingTotal, {
+      f: `(B${r}+D${r})-(C${r}+E${r})`,
+      z: '+#,##0;-#,##0;0',
+    });
+    if (w.comment) setSheetCell(ws2, `G${r}`, w.comment);
   });
 
-  setCell2('A9', 'ИТОГО ЗА МЕСЯЦ');
-  setCell2('B9', weekly.needsLimitTotal, 'n', 'SUM(B5:B8)', '#,##0');
-  setCell2('C9', weekly.needsActualTotal, 'n', 'SUM(C5:C8)', '#,##0');
-  setCell2('D9', weekly.wantsLimitTotal, 'n', 'SUM(D5:D8)', '#,##0');
-  setCell2('E9', weekly.wantsActualTotal, 'n', 'SUM(E5:E8)', '#,##0');
-  setCell2('F9', weekly.remainingTotal, 'n', 'SUM(F5:F8)', '#,##0');
+  setSheetCell(ws2, 'A9', 'ИТОГО ЗА МЕСЯЦ');
+  setSheetCell(ws2, 'B9', weekly.needsLimitTotal, { f: 'SUM(B5:B8)', z: '#,##0' });
+  setSheetCell(ws2, 'C9', weekly.needsActualTotal, { f: 'SUM(C5:C8)', z: '#,##0' });
+  setSheetCell(ws2, 'D9', weekly.wantsLimitTotal, { f: 'SUM(D5:D8)', z: '#,##0' });
+  setSheetCell(ws2, 'E9', weekly.wantsActualTotal, { f: 'SUM(E5:E8)', z: '#,##0' });
+  setSheetCell(ws2, 'F9', weekly.remainingTotal, { f: 'SUM(F5:F8)', z: '#,##0' });
 
   ws2['!ref'] = 'A1:G9';
-  ws2['!merges'] = [XLSX.utils.decode_range('A1:G1'), XLSX.utils.decode_range('A2:G2')];
+  ws2['!merges'] = ['A1:G1', 'A2:G2'].map((r) => XLSX.utils.decode_range(r));
   ws2['!cols'] = [
-    { wch: 24 },
-    { wch: 18 },
-    { wch: 16 },
-    { wch: 18 },
-    { wch: 16 },
-    { wch: 24 },
-    { wch: 30 },
+    { wch: 24 }, { wch: 18 }, { wch: 16 }, { wch: 18 }, { wch: 16 }, { wch: 24 }, { wch: 30 },
   ];
-
   XLSX.utils.book_append_sheet(wb, ws2, 'Контроль трат по неделям');
 
   const out = XLSX.write(wb, { type: 'array', bookType: 'xlsx' }) as ArrayBuffer;

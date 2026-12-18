@@ -1,8 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { createTemplateDocument, ts } from '../budgetEngine';
 import { encryptPayload } from '../crypto';
-import { encodePairingUrl, parsePairingFromHash, syncWithGist } from '../syncAdapters';
-import type { SyncConfig } from '../types';
+import { createTemplateDocument, ts } from '../factories';
+import {
+  encodePairingUrl,
+  parsePairingFromHash,
+  runEncryptedSync,
+  syncWithGist,
+} from '../syncAdapters';
+import type { SyncTransport } from '../syncAdapters';
+import type { EncryptedEnvelope, SyncConfig } from '../types';
 
 describe('syncAdapters', () => {
   it('encodes and decodes #pair= config safely without losing fields', () => {
@@ -58,5 +64,35 @@ describe('syncAdapters', () => {
     expect(res.mergedDoc.years['2027'].months[0].actualBalance.value).toBe(75000);
     expect(res.mergedDoc.years['2027'].months[2].note.value).toBe('Весна');
     expect(pushedBody).toContain('AES-GCM-256');
+  });
+
+  it('works with any SyncTransport implementation (OCP/DIP)', async () => {
+    const remoteDoc = createTemplateDocument('peer-1', 2027);
+    remoteDoc.years['2027'].months[4].extra = ts(10000, 'peer-1', 900);
+    const localDoc = createTemplateDocument('local-1', 2027);
+    const passphrase = 'custom-transport-pass';
+    const remoteEnv = await encryptPayload(remoteDoc, passphrase);
+
+    let pushed: EncryptedEnvelope | null = null;
+    const memoryTransport: SyncTransport = {
+      provider: 'gist',
+      async pull() {
+        return remoteEnv;
+      },
+      async push(_cfg, env) {
+        pushed = env;
+        return {};
+      },
+    };
+
+    const res = await runEncryptedSync(
+      localDoc,
+      { provider: 'gist', passphrase },
+      memoryTransport,
+    );
+
+    expect(res.hadRemoteChanges).toBe(true);
+    expect(res.mergedDoc.years['2027'].months[4].extra.value).toBe(10000);
+    expect(pushed).not.toBeNull();
   });
 });
