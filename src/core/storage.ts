@@ -100,7 +100,7 @@ export async function saveBudgetDocument(
 
 export async function loadSyncConfig(store: KeyValueStore = browserKvStore): Promise<SyncConfig> {
   const existing = await store.get<SyncConfig>(KEY_SYNC);
-  return existing ?? { provider: 'none', autoSyncOnChange: false };
+  return existing ?? { provider: 'none' };
 }
 
 export async function saveSyncConfig(

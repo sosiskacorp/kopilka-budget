@@ -22,8 +22,10 @@ interface SettingsViewProps {
   onSetShares: (needsShare: number, wantsShare: number) => void;
   onSaveCushion: (goal: Partial<CushionGoal> & { id?: string; title: string; target: number }) => void;
   onDeleteCushion: (id: string) => void;
-  onSaveSyncConfig: (config: SyncConfig) => void;
-  onSyncNow: () => Promise<void>;
+  onEnableSyncWithToken: (token: string) => Promise<boolean>;
+  onConnectSyncWithCode: (codeOrUrl: string) => Promise<boolean>;
+  onDisconnectSync: () => void;
+  onSyncNow: () => Promise<boolean>;
   onOpenPairingQr: () => void;
   onExportExcel: () => void;
   onImportExcelFile: (file: File) => void;
@@ -58,7 +60,9 @@ export const SettingsView: React.FC<SettingsViewProps> = (props) => (
       isOnline={props.isOnline}
       isSyncing={props.isSyncing}
       syncError={props.syncError}
-      onSaveSyncConfig={props.onSaveSyncConfig}
+      onEnableWithToken={props.onEnableSyncWithToken}
+      onConnectWithCode={props.onConnectSyncWithCode}
+      onDisconnect={props.onDisconnectSync}
       onSyncNow={props.onSyncNow}
       onOpenPairingQr={props.onOpenPairingQr}
     />

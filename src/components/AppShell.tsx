@@ -1,6 +1,7 @@
 import React from 'react';
 import {
   CalendarRange,
+  Check,
   FileSpreadsheet,
   LayoutDashboard,
   Plus,
@@ -27,6 +28,67 @@ const NAV_ITEMS: { id: TabId; label: string; icon: React.ReactNode }[] = [
   { id: 'settings', label: 'Настройки', icon: <Settings size={18} /> },
 ];
 
+interface SyncStatusProps {
+  canSync: boolean;
+  isOnline: boolean;
+  isSyncing: boolean;
+  hasPendingChanges: boolean;
+  syncError: string | null;
+  lastSyncedAt?: number;
+  onSyncNow: () => void;
+}
+
+const SyncStatusPill: React.FC<SyncStatusProps> = ({
+  canSync,
+  isOnline,
+  isSyncing,
+  hasPendingChanges,
+  syncError,
+  lastSyncedAt,
+  onSyncNow,
+}) => {
+  if (!canSync) return null;
+
+  let pillClass = 'pill-success';
+  let label = lastSyncedAt
+    ? `Синк ${new Date(lastSyncedAt).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })}`
+    : 'Автосинк';
+  let icon: React.ReactNode = <Check size={12} />;
+
+  if (!isOnline) {
+    pillClass = 'pill-warn';
+    label = hasPendingChanges ? 'Ждёт сеть' : 'Оффлайн';
+    icon = <WifiOff size={12} />;
+  } else if (isSyncing) {
+    pillClass = 'pill-accent';
+    label = 'Синк...';
+    icon = <RefreshCw size={12} />;
+  } else if (syncError) {
+    pillClass = 'pill-danger';
+    label = 'Повторить синк';
+    icon = <RefreshCw size={12} />;
+  } else if (hasPendingChanges) {
+    pillClass = 'pill-accent';
+    label = 'Сохранение...';
+    icon = <RefreshCw size={12} />;
+  }
+
+  return (
+    <button
+      type="button"
+      className={`pill ${pillClass}`}
+      style={{ border: 0 }}
+      onClick={onSyncNow}
+      disabled={!isOnline || isSyncing}
+      title={syncError ?? 'Нажмите для внеочередной синхронизации'}
+      aria-label={label}
+    >
+      {icon}
+      <span>{label}</span>
+    </button>
+  );
+};
+
 interface AppShellProps {
   platform: 'ios' | 'windows';
   activeTab: TabId;
@@ -37,6 +99,9 @@ interface AppShellProps {
   isOnline: boolean;
   canSync: boolean;
   isSyncing: boolean;
+  hasPendingChanges: boolean;
+  syncError: string | null;
+  lastSyncedAt?: number;
   onSyncNow: () => void;
   onExportExcel: () => void;
   onOpenActualBalance: () => void;
@@ -45,6 +110,18 @@ interface AppShellProps {
 }
 
 export const AppShell: React.FC<AppShellProps> = (props) => {
+  const syncPill = (
+    <SyncStatusPill
+      canSync={props.canSync}
+      isOnline={props.isOnline}
+      isSyncing={props.isSyncing}
+      hasPendingChanges={props.hasPendingChanges}
+      syncError={props.syncError}
+      lastSyncedAt={props.lastSyncedAt}
+      onSyncNow={props.onSyncNow}
+    />
+  );
+
   if (props.platform === 'ios') {
     return (
       <div className="ios-shell">
@@ -52,32 +129,20 @@ export const AppShell: React.FC<AppShellProps> = (props) => {
           <div className="ios-navbar-top">
             <div className="row" style={{ gap: 6 }}>
               <span className="pill pill-accent">{props.activeYear}</span>
-              {!props.isOnline && (
+              {!props.isOnline && !props.canSync && (
                 <span className="pill pill-warn">
                   <WifiOff size={12} /> Оффлайн
                 </span>
               )}
+              {syncPill}
             </div>
-            <div className="row">
-              {props.canSync && props.isOnline && (
-                <button
-                  type="button"
-                  className="btn btn-ghost btn-sm"
-                  onClick={props.onSyncNow}
-                  disabled={props.isSyncing}
-                  aria-label="Синхронизировать"
-                >
-                  <RefreshCw size={15} />
-                </button>
-              )}
-              <button
-                type="button"
-                className="btn btn-primary btn-sm"
-                onClick={props.onOpenAddExpense}
-              >
-                <Plus size={14} /> Трата
-              </button>
-            </div>
+            <button
+              type="button"
+              className="btn btn-primary btn-sm"
+              onClick={props.onOpenAddExpense}
+            >
+              <Plus size={14} /> Трата
+            </button>
           </div>
           <h1 className="ios-large-title">{TAB_TITLES[props.activeTab]}</h1>
         </header>
@@ -182,20 +247,10 @@ export const AppShell: React.FC<AppShellProps> = (props) => {
                 </option>
               ))}
             </select>
+            {syncPill}
           </div>
 
           <div className="row">
-            {props.canSync && (
-              <button
-                type="button"
-                className="btn btn-secondary btn-sm"
-                onClick={props.onSyncNow}
-                disabled={!props.isOnline || props.isSyncing}
-              >
-                <RefreshCw size={14} />
-                {props.isSyncing ? 'Синк...' : 'Синхронизация'}
-              </button>
-            )}
             <button type="button" className="btn btn-secondary btn-sm" onClick={props.onExportExcel}>
               <FileSpreadsheet size={14} /> Экспорт .xlsx
             </button>

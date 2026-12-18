@@ -41,13 +41,16 @@ export const App: React.FC = () => {
     actions,
   } = useBudgetStore(selectedMonthIndex, setSelectedMonthIndex, showToast);
 
-  const { syncConfig, isSyncing, syncError, updateSyncConfig, syncNow } = useSync(
-    doc,
-    isOnline,
-    lastLocalEditAt,
-    replaceDocFromRemote,
-    showToast,
-  );
+  const {
+    syncConfig,
+    isSyncing,
+    syncError,
+    hasPendingOfflineChanges,
+    enableWithGitHubToken,
+    connectWithPairingCode,
+    disconnectSync,
+    syncNow,
+  } = useSync(doc, isOnline, lastLocalEditAt, replaceDocFromRemote, showToast);
 
   if (!doc || !summary || !weekly) {
     return (
@@ -86,6 +89,9 @@ export const App: React.FC = () => {
         isOnline={isOnline}
         canSync={syncConfig.provider !== 'none'}
         isSyncing={isSyncing}
+        hasPendingChanges={hasPendingOfflineChanges}
+        syncError={syncError}
+        lastSyncedAt={syncConfig.lastSyncedAt}
         onSyncNow={() => void syncNow()}
         onExportExcel={actions.exportExcel}
         onOpenActualBalance={() => setActualModalOpen(true)}
@@ -138,7 +144,9 @@ export const App: React.FC = () => {
             onSetShares={actions.setShares}
             onSaveCushion={actions.saveCushion}
             onDeleteCushion={actions.deleteCushion}
-            onSaveSyncConfig={updateSyncConfig}
+            onEnableSyncWithToken={enableWithGitHubToken}
+            onConnectSyncWithCode={connectWithPairingCode}
+            onDisconnectSync={disconnectSync}
             onSyncNow={syncNow}
             onOpenPairingQr={() => setQrModalOpen(true)}
             onExportExcel={actions.exportExcel}

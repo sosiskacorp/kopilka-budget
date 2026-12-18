@@ -74,7 +74,6 @@ export interface SyncConfig {
   gistToken?: string;
   gistId?: string;
   passphrase?: string;
-  autoSyncOnChange?: boolean;
   lastSyncedAt?: number;
 }
 

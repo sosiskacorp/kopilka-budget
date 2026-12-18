@@ -1,5 +1,5 @@
 import { decryptPayload, encryptPayload, isEncryptedEnvelope } from './crypto';
-import { base64UrlToUtf8, utf8ToBase64Url } from './encoding';
+import { base64UrlToUtf8, bytesToBase64, utf8ToBase64Url } from './encoding';
 import { mergeDocuments } from './merge';
 import type { BudgetDocument, EncryptedEnvelope, SyncConfig, SyncProvider } from './types';
 
@@ -9,6 +9,7 @@ export interface SyncResult {
   mergedDoc: BudgetDocument;
   syncedAt: number;
   hadRemoteChanges: boolean;
+  pushedChanges: boolean;
   gistId?: string;
 }
 
@@ -22,30 +23,49 @@ export interface SyncTransport {
   ): Promise<{ gistId?: string }>;
 }
 
-export function encodePairingUrl(baseUrl: string, config: SyncConfig): string {
-  const cleanUrl = baseUrl.split('#')[0];
+export function generateSyncKey(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(24));
+  return bytesToBase64(bytes).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+export function encodePairingCode(config: SyncConfig): string {
   const compact: SyncConfig = {
     provider: config.provider,
     gistToken: config.gistToken,
     gistId: config.gistId,
     passphrase: config.passphrase,
-    autoSyncOnChange: config.autoSyncOnChange ?? true,
   };
-  return `${cleanUrl}#pair=${utf8ToBase64Url(JSON.stringify(compact))}`;
+  return utf8ToBase64Url(JSON.stringify(compact));
 }
 
-export function parsePairingFromHash(hash: string): SyncConfig | null {
-  if (!hash || !hash.includes('pair=')) return null;
-  const match = hash.match(/pair=([A-Za-z0-9\-_]+)/);
-  if (!match) return null;
+export function encodePairingUrl(baseUrl: string, config: SyncConfig): string {
+  const cleanUrl = baseUrl.split('#')[0];
+  return `${cleanUrl}#pair=${encodePairingCode(config)}`;
+}
+
+export function parsePairingInput(raw: string): SyncConfig | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+
+  const pairMatch = trimmed.match(/pair=([A-Za-z0-9\-_]+)/);
+  const code = pairMatch ? pairMatch[1] : trimmed;
+
   try {
-    const parsed = JSON.parse(base64UrlToUtf8(match[1])) as SyncConfig;
-    if (!parsed || typeof parsed !== 'object' || !parsed.provider) return null;
-    return parsed;
+    const parsed = JSON.parse(base64UrlToUtf8(code)) as SyncConfig;
+    if (!parsed || typeof parsed !== 'object' || parsed.provider !== 'gist') return null;
+    if (!parsed.gistToken || !parsed.passphrase) return null;
+    return {
+      provider: 'gist',
+      gistToken: parsed.gistToken,
+      gistId: parsed.gistId,
+      passphrase: parsed.passphrase,
+    };
   } catch {
     return null;
   }
 }
+
+export const parsePairingFromHash = parsePairingInput;
 
 function gistHeaders(token: string, withJson = false): Record<string, string> {
   const headers: Record<string, string> = {
@@ -62,7 +82,7 @@ export const gistTransport: SyncTransport = {
   async pull(config, fetchImpl) {
     const token = config.gistToken?.trim();
     const gistId = config.gistId?.trim();
-    if (!token) throw new Error('Укажите GitHub Personal Access Token (с правом gist)');
+    if (!token) throw new Error('Укажите ключ GitHub (с правом gist)');
     if (!gistId) return null;
 
     const res = await fetchImpl(`https://api.github.com/gists/${encodeURIComponent(gistId)}`, {
@@ -85,7 +105,7 @@ export const gistTransport: SyncTransport = {
 
   async push(config, envelope, fetchImpl) {
     const token = config.gistToken?.trim();
-    if (!token) throw new Error('Укажите GitHub Personal Access Token (с правом gist)');
+    if (!token) throw new Error('Укажите ключ GitHub (с правом gist)');
     const gistId = config.gistId?.trim();
 
     if (!gistId) {
@@ -129,26 +149,35 @@ export async function runEncryptedSync(
   fetchImpl: typeof fetch = fetch,
 ): Promise<SyncResult> {
   const passphrase = config.passphrase?.trim();
-  if (!passphrase) throw new Error('Укажите пароль шифрования (E2E)');
+  if (!passphrase) throw new Error('Отсутствует ключ шифрования (E2E)');
 
   const remoteEnvelope = await transport.pull(config, fetchImpl);
+  let remoteDoc: BudgetDocument | null = null;
   let mergedDoc = localDoc;
   let hadRemoteChanges = false;
 
   if (remoteEnvelope) {
-    const remoteDoc = await decryptPayload<BudgetDocument>(remoteEnvelope, passphrase);
+    remoteDoc = await decryptPayload<BudgetDocument>(remoteEnvelope, passphrase);
     mergedDoc = mergeDocuments(localDoc, remoteDoc);
     hadRemoteChanges = JSON.stringify(mergedDoc) !== JSON.stringify(localDoc);
   }
 
-  const outEnvelope = await encryptPayload(mergedDoc, passphrase);
-  const pushMeta = await transport.push(config, outEnvelope, fetchImpl);
+  const needsPush =
+    !config.gistId || !remoteDoc || JSON.stringify(mergedDoc) !== JSON.stringify(remoteDoc);
+
+  let gistId = config.gistId;
+  if (needsPush) {
+    const outEnvelope = await encryptPayload(mergedDoc, passphrase);
+    const pushMeta = await transport.push(config, outEnvelope, fetchImpl);
+    gistId = pushMeta.gistId ?? gistId;
+  }
 
   return {
     mergedDoc,
     syncedAt: Date.now(),
     hadRemoteChanges,
-    gistId: pushMeta.gistId ?? config.gistId,
+    pushedChanges: needsPush,
+    gistId,
   };
 }
 

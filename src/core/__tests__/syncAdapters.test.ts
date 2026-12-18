@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { encryptPayload } from '../crypto';
 import { createTemplateDocument, ts } from '../factories';
 import {
+  encodePairingCode,
   encodePairingUrl,
-  parsePairingFromHash,
+  generateSyncKey,
+  parsePairingInput,
   runEncryptedSync,
   syncWithGist,
 } from '../syncAdapters';
@@ -11,18 +13,48 @@ import type { SyncTransport } from '../syncAdapters';
 import type { EncryptedEnvelope, SyncConfig } from '../types';
 
 describe('syncAdapters', () => {
-  it('encodes and decodes #pair= config safely without losing fields', () => {
+  it('generates unique URL-safe random E2E keys', () => {
+    const k1 = generateSyncKey();
+    const k2 = generateSyncKey();
+    expect(k1.length).toBeGreaterThanOrEqual(24);
+    expect(k1).not.toBe(k2);
+    expect(k1).toMatch(/^[A-Za-z0-9\-_]+$/);
+  });
+
+  it('parses pairing config from full URL, #pair= hash, and bare code', () => {
     const cfg: SyncConfig = {
       provider: 'gist',
       gistToken: 'ghp_example_token_123',
       gistId: 'abc123gist',
       passphrase: 'my-secret-passphrase',
-      autoSyncOnChange: true,
     };
     const url = encodePairingUrl('https://example.github.io/kopilka-budget/', cfg);
     const hash = url.slice(url.indexOf('#'));
-    const parsed = parsePairingFromHash(hash);
-    expect(parsed).toEqual(cfg);
+    const code = encodePairingCode(cfg);
+
+    expect(parsePairingInput(url)).toEqual(cfg);
+    expect(parsePairingInput(hash)).toEqual(cfg);
+    expect(parsePairingInput(code)).toEqual(cfg);
+    expect(parsePairingInput('not-valid')).toBeNull();
+  });
+
+  it('creates initial secret Gist on first sync when gistId is missing', async () => {
+    const localDoc = createTemplateDocument('win-1', 2027);
+    let createdMethod = '';
+    const mockFetch: typeof fetch = async (_input, init) => {
+      createdMethod = init?.method ?? 'GET';
+      return new Response(JSON.stringify({ id: 'new-gist-42' }), { status: 201 });
+    };
+
+    const res = await syncWithGist(
+      localDoc,
+      { provider: 'gist', gistToken: 'tok', passphrase: generateSyncKey() },
+      mockFetch,
+    );
+
+    expect(createdMethod).toBe('POST');
+    expect(res.gistId).toBe('new-gist-42');
+    expect(res.pushedChanges).toBe(true);
   });
 
   it('pulls remote encrypted Gist, merges via LWW, and pushes merged envelope', async () => {
@@ -61,15 +93,46 @@ describe('syncAdapters', () => {
     );
 
     expect(res.hadRemoteChanges).toBe(true);
+    expect(res.pushedChanges).toBe(true);
     expect(res.mergedDoc.years['2027'].months[0].actualBalance.value).toBe(75000);
     expect(res.mergedDoc.years['2027'].months[2].note.value).toBe('Весна');
     expect(pushedBody).toContain('AES-GCM-256');
   });
 
-  it('works with any SyncTransport implementation (OCP/DIP)', async () => {
+  it('skips push when remote document already equals merged result (smart push)', async () => {
+    const sharedDoc = createTemplateDocument('dev-1', 2027);
+    sharedDoc.years['2027'].months[0].actualBalance = ts(65000, 'dev-1', 900);
+    const passphrase = 'smart-push-password';
+    const remoteEnv = await encryptPayload(sharedDoc, passphrase);
+
+    let pushCount = 0;
+    const memoryTransport: SyncTransport = {
+      provider: 'gist',
+      async pull() {
+        return remoteEnv;
+      },
+      async push() {
+        pushCount++;
+        return {};
+      },
+    };
+
+    const res = await runEncryptedSync(
+      sharedDoc,
+      { provider: 'gist', gistId: 'gist-1', passphrase },
+      memoryTransport,
+    );
+
+    expect(res.hadRemoteChanges).toBe(false);
+    expect(res.pushedChanges).toBe(false);
+    expect(pushCount).toBe(0);
+  });
+
+  it('pushes when local has newer changes via custom SyncTransport (OCP/DIP)', async () => {
     const remoteDoc = createTemplateDocument('peer-1', 2027);
     remoteDoc.years['2027'].months[4].extra = ts(10000, 'peer-1', 900);
     const localDoc = createTemplateDocument('local-1', 2027);
+    localDoc.years['2027'].months[1].note = ts('Локальная правка', 'local-1', 950);
     const passphrase = 'custom-transport-pass';
     const remoteEnv = await encryptPayload(remoteDoc, passphrase);
 
@@ -87,12 +150,14 @@ describe('syncAdapters', () => {
 
     const res = await runEncryptedSync(
       localDoc,
-      { provider: 'gist', passphrase },
+      { provider: 'gist', gistId: 'gist-1', passphrase },
       memoryTransport,
     );
 
     expect(res.hadRemoteChanges).toBe(true);
+    expect(res.pushedChanges).toBe(true);
     expect(res.mergedDoc.years['2027'].months[4].extra.value).toBe(10000);
+    expect(res.mergedDoc.years['2027'].months[1].note.value).toBe('Локальная правка');
     expect(pushed).not.toBeNull();
   });
 });
