@@ -102,6 +102,19 @@ export interface CardBalanceAnchor {
   date: string;
 }
 
+export interface RecurringBill {
+  id: string;
+  title: string;
+  amount: number;
+  dayOfMonth: number; // 1..31
+  category: ExpenseCategory;
+  subcategory?: ExpenseSubcategory;
+  paidMonths: Record<string, string>; // "YYYY-MM" -> expenseId
+  updatedAt: number;
+  deviceId: string;
+  deleted?: boolean;
+}
+
 export type SavingsDirection = 'to_kopilka' | 'from_kopilka';
 
 export interface SavingsTransferEntry {
@@ -124,6 +137,7 @@ export interface YearPlan {
   startingBalance: Timestamped<number>;
   needsShare: Timestamped<number>; // 0..1 (e.g., 0.5)
   wantsShare: Timestamped<number>; // 0..1 (e.g., 0.3)
+  kopilkaYieldApr?: Timestamped<number>; // 0..50 (% годовых)
   months: MonthInputs[]; // length 12
   weeks: WeekManualInputs[]; // length 48 (12 * 4)
 }
@@ -136,6 +150,7 @@ export interface BudgetDocument {
   expenses: Record<string, ExpenseEntry>;
   incomes?: Record<string, IncomeEntry>;
   savingsTransfers?: Record<string, SavingsTransferEntry>;
+  recurringBills?: Record<string, RecurringBill>;
   cardBalance?: Timestamped<CardBalanceAnchor | null>;
 }
 

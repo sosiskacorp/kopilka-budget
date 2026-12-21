@@ -19,18 +19,31 @@ import {
   suggestExpenseClassification,
   suggestIncomeKind,
 } from '../../core/categories';
+import type {
+  ExpensePatch,
+  IncomePatch,
+  SavingsTransferPatch,
+} from '../../core/documentActions';
 import { parseOptionalNumber } from '../../core/numbers';
 import type {
   ExpenseCategory,
+  ExpenseEntry,
   ExpenseSubcategory,
+  IncomeEntry,
   IncomeKind,
   SavingsDirection,
+  SavingsTransferEntry,
   WeekIndex,
 } from '../../core/types';
 import { SegmentedControl } from '../ui';
 import { AdaptiveModal } from './AdaptiveModal';
 
 export type TransactionMode = 'expense' | 'income' | 'savings';
+
+export type EditingTransaction =
+  | { mode: 'expense'; entry: ExpenseEntry }
+  | { mode: 'income'; entry: IncomeEntry }
+  | { mode: 'savings'; entry: SavingsTransferEntry };
 
 interface AddTransactionModalProps {
   open: boolean;
@@ -40,6 +53,9 @@ interface AddTransactionModalProps {
   defaultMonthIndex: number;
   defaultWeekIndex?: WeekIndex;
   defaultAmount?: number;
+  defaultTitle?: string;
+  defaultCategory?: ExpenseCategory;
+  editing?: EditingTransaction | null;
   onAddExpense: (payload: {
     year: number;
     monthIndex: number;
@@ -71,6 +87,12 @@ interface AddTransactionModalProps {
     title: string;
     date: string;
   }) => void;
+  onUpdateExpense: (id: string, patch: ExpensePatch) => void;
+  onUpdateIncome: (id: string, patch: IncomePatch) => void;
+  onUpdateSavingsTransfer: (id: string, patch: SavingsTransferPatch) => void;
+  onDeleteExpense: (id: string) => void;
+  onDeleteIncome: (id: string) => void;
+  onDeleteSavingsTransfer: (id: string) => void;
 }
 
 export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
@@ -81,9 +103,18 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
   defaultMonthIndex,
   defaultWeekIndex,
   defaultAmount,
+  defaultTitle,
+  defaultCategory,
+  editing,
   onAddExpense,
   onAddIncome,
   onAddSavingsTransfer,
+  onUpdateExpense,
+  onUpdateIncome,
+  onUpdateSavingsTransfer,
+  onDeleteExpense,
+  onDeleteIncome,
+  onDeleteSavingsTransfer,
 }) => {
   const [mode, setMode] = useState<TransactionMode>(initialMode);
   const [amount, setAmount] = useState('');
@@ -107,6 +138,38 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
 
   useEffect(() => {
     if (!open) return;
+
+    if (editing) {
+      setMode(editing.mode);
+      setAmount(String(editing.entry.amount));
+      setTitle(editing.entry.title);
+      setDateStr(editing.entry.date);
+      setMonthIndex(editing.entry.monthIndex);
+      setWeekIndex(editing.entry.weekIndex);
+
+      if (editing.mode === 'expense') {
+        setCategory(editing.entry.category);
+        setSubcategory(
+          editing.entry.subcategory ??
+            (editing.entry.category === 'needs' ? 'other_needs' : 'other_wants'),
+        );
+        setManualExpenseLock(true);
+      } else if (editing.mode === 'income') {
+        setIncomeKind(editing.entry.kind);
+        setIncludeInBudget(editing.entry.includeInBudget);
+        setManualIncomeLock(true);
+        const payroll = resolveDefaultPayrollMonth(
+          editing.entry.kind === 'advance' ? 'advance' : 'salary',
+          editing.entry.date,
+        );
+        setForYear(editing.entry.forYear ?? payroll.forYear);
+        setForMonthIndex(editing.entry.forMonthIndex ?? payroll.forMonthIndex);
+      } else {
+        setSavingsDirection(editing.entry.direction);
+      }
+      return;
+    }
+
     const now = new Date();
     const wk = defaultWeekIndex ?? resolveDefaultWeekIndex(activeYear, defaultMonthIndex, now);
     const isSameCal = now.getFullYear() === activeYear && now.getMonth() === defaultMonthIndex;
@@ -115,23 +178,36 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
       : Math.min(wk * 7 + 1, getDaysInMonth(activeYear, defaultMonthIndex));
     const iso = formatDateIso(activeYear, defaultMonthIndex, day);
     const payroll = resolveDefaultPayrollMonth('advance', iso);
+    const initialTitle = defaultTitle ?? '';
+    const expSug = initialMode === 'expense' ? suggestExpenseClassification(initialTitle) : null;
+    const incSug = initialMode === 'income' ? suggestIncomeKind(initialTitle) : null;
 
     setMode(initialMode);
     setMonthIndex(defaultMonthIndex);
     setWeekIndex(wk);
     setDateStr(iso);
-    setAmount(defaultAmount && defaultAmount > 0 ? String(Math.round(defaultAmount)) : '');
-    setTitle('');
-    setCategory('needs');
-    setSubcategory('groceries');
-    setManualExpenseLock(false);
-    setIncomeKind('transfer');
+    setAmount(defaultAmount && defaultAmount > 0 ? String(Math.round(defaultAmount * 100) / 100) : '');
+    setTitle(initialTitle);
+    setCategory(defaultCategory ?? expSug?.category ?? 'needs');
+    setSubcategory(expSug?.subcategory ?? (defaultCategory === 'wants' ? 'other_wants' : 'groceries'));
+    setManualExpenseLock(Boolean(defaultCategory));
+    setIncomeKind(incSug ?? 'transfer');
     setManualIncomeLock(false);
-    setIncludeInBudget(true);
+    setIncludeInBudget(incSug ? getIncomeCategoryMeta(incSug).defaultIncludeInBudget : true);
     setForYear(payroll.forYear);
     setForMonthIndex(payroll.forMonthIndex);
     setSavingsDirection('to_kopilka');
-  }, [open, initialMode, activeYear, defaultMonthIndex, defaultWeekIndex, defaultAmount]);
+  }, [
+    open,
+    editing,
+    initialMode,
+    activeYear,
+    defaultMonthIndex,
+    defaultWeekIndex,
+    defaultAmount,
+    defaultTitle,
+    defaultCategory,
+  ]);
 
   const weekRanges = getMonthWeekRanges(activeYear, monthIndex);
   const expenseSuggestion = mode === 'expense' ? suggestExpenseClassification(title) : null;
@@ -203,7 +279,7 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
 
     if (mode === 'expense') {
       const meta = getExpenseCategoryMeta(subcategory);
-      onAddExpense({
+      const payload = {
         year: txYear,
         monthIndex,
         weekIndex,
@@ -212,12 +288,17 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
         amount: num,
         title: title.trim() || meta?.label || (category === 'needs' ? 'Нужды' : 'Желания'),
         date: dateStr || formatDateIso(activeYear, monthIndex, 1),
-      });
+      };
+      if (editing?.mode === 'expense') {
+        onUpdateExpense(editing.entry.id, payload);
+      } else {
+        onAddExpense(payload);
+      }
     } else if (mode === 'income') {
       const meta = getIncomeCategoryMeta(incomeKind);
       const isPayroll = Boolean(meta.isPayroll);
       const monthLabel = `${MONTH_GENITIVE_RU[forMonthIndex]} ${forYear}`;
-      onAddIncome({
+      const payload = {
         year: txYear,
         monthIndex,
         weekIndex,
@@ -229,9 +310,14 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
         forYear: isPayroll ? forYear : undefined,
         forMonthIndex: isPayroll ? forMonthIndex : undefined,
         includeInBudget: isPayroll ? false : includeInBudget,
-      });
+      };
+      if (editing?.mode === 'income') {
+        onUpdateIncome(editing.entry.id, payload);
+      } else {
+        onAddIncome(payload);
+      }
     } else {
-      onAddSavingsTransfer({
+      const payload = {
         year: txYear,
         monthIndex,
         weekIndex,
@@ -243,7 +329,12 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
             ? 'Перевод в Инвесткопилку'
             : 'Вывод из Инвесткопилки'),
         date: dateStr || formatDateIso(activeYear, monthIndex, 1),
-      });
+      };
+      if (editing?.mode === 'savings') {
+        onUpdateSavingsTransfer(editing.entry.id, payload);
+      } else {
+        onAddSavingsTransfer(payload);
+      }
     }
     onClose();
   };
@@ -260,29 +351,45 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
     expenseSuggestion &&
     (expenseSuggestion.subcategory !== subcategory || expenseSuggestion.category !== category);
 
+  const handleDelete = () => {
+    if (!editing) return;
+    if (editing.mode === 'expense') onDeleteExpense(editing.entry.id);
+    else if (editing.mode === 'income') onDeleteIncome(editing.entry.id);
+    else onDeleteSavingsTransfer(editing.entry.id);
+    onClose();
+  };
+
   return (
     <AdaptiveModal
       open={open}
       onClose={onClose}
       title={
-        mode === 'expense'
-          ? 'Записать трату'
-          : mode === 'income'
-            ? 'Записать доход'
-            : 'Перевод в Инвесткопилку'
+        editing
+          ? mode === 'expense'
+            ? 'Редактировать трату'
+            : mode === 'income'
+              ? 'Редактировать доход'
+              : 'Редактировать перевод'
+          : mode === 'expense'
+            ? 'Записать трату'
+            : mode === 'income'
+              ? 'Записать доход'
+              : 'Перевод в Инвесткопилку'
       }
     >
       <form onSubmit={handleSubmit} className="stack" style={{ gap: 13 }}>
-        <SegmentedControl<TransactionMode>
-          value={mode}
-          onChange={setMode}
-          fullWidth
-          options={[
-            { value: 'expense', label: 'Расход (−)' },
-            { value: 'income', label: 'Доход (+)' },
-            { value: 'savings', label: 'Копилка' },
-          ]}
-        />
+        {!editing && (
+          <SegmentedControl<TransactionMode>
+            value={mode}
+            onChange={setMode}
+            fullWidth
+            options={[
+              { value: 'expense', label: 'Расход (−)' },
+              { value: 'income', label: 'Доход (+)' },
+              { value: 'savings', label: 'Копилка' },
+            ]}
+          />
+        )}
 
         <label className="field">
           <span className="field-label">Сумма, ₽</span>
@@ -530,17 +637,32 @@ export const AddTransactionModal: React.FC<AddTransactionModalProps> = ({
           </div>
         )}
 
-        <div className="row" style={{ justifyContent: 'flex-end', marginTop: 4 }}>
-          <button type="button" className="btn btn-ghost" onClick={onClose}>
-            Отмена
-          </button>
-          <button type="submit" className="btn btn-primary">
-            {mode === 'expense'
-              ? 'Сохранить трату'
-              : mode === 'income'
-                ? 'Сохранить доход'
-                : 'Сохранить перевод'}
-          </button>
+        <div
+          className="row"
+          style={{
+            justifyContent: editing ? 'space-between' : 'flex-end',
+            marginTop: 4,
+          }}
+        >
+          {editing && (
+            <button type="button" className="btn btn-danger" onClick={handleDelete}>
+              Удалить
+            </button>
+          )}
+          <div className="row" style={{ marginLeft: editing ? 'auto' : undefined }}>
+            <button type="button" className="btn btn-ghost" onClick={onClose}>
+              Отмена
+            </button>
+            <button type="submit" className="btn btn-primary">
+              {editing
+                ? 'Сохранить изменения'
+                : mode === 'expense'
+                  ? 'Сохранить трату'
+                  : mode === 'income'
+                    ? 'Сохранить доход'
+                    : 'Сохранить перевод'}
+            </button>
+          </div>
         </div>
       </form>
     </AdaptiveModal>

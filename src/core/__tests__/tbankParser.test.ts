@@ -153,14 +153,19 @@ describe('tbankParser', () => {
   it('respects period filtering, deduplicates repeat imports, and avoids card double-counting', () => {
     const parsed = parseTbankStatementText(SYNTHETIC_PAGES);
     let doc = createTemplateDocument('dev-test', 2027);
-    doc = addExpense(doc, 'dev-test', {
-      year: 2027,
-      monthIndex: 0,
-      weekIndex: 0,
-      category: 'needs',
-      amount: 999,
-      title: 'Существующая ручная запись',
-    });
+    doc = addExpense(
+      doc,
+      'dev-test',
+      {
+        year: 2027,
+        monthIndex: 0,
+        weekIndex: 0,
+        category: 'needs',
+        amount: 999,
+        title: 'Существующая ручная запись',
+      },
+      new Date(2026, 11, 18, 21, 0).getTime(),
+    );
 
     // last_month from 2026-12-18 excludes 2026-10-15 PROEZD (-45), includes Nov 25..Dec 18
     const previewLastMonth = previewBankStatementImport(doc, parsed, DEFAULT_OPTIONS);

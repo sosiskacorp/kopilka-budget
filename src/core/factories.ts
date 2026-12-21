@@ -15,6 +15,7 @@ export function normalizeDocument(raw: BudgetDocument, deviceId: string): Budget
     schemaVersion: 1,
     incomes: raw.incomes ?? {},
     savingsTransfers: raw.savingsTransfers ?? {},
+    recurringBills: raw.recurringBills ?? {},
     cardBalance: raw.cardBalance ?? ts<CardBalanceAnchor | null>(null, deviceId, 0),
   };
 }
@@ -56,6 +57,7 @@ export function createYearPlan(
     startingBalance?: number;
     needsShare?: number;
     wantsShare?: number;
+    kopilkaYieldApr?: number;
     defaultAdvance?: number;
     defaultSalary?: number;
     updatedAt?: number;
@@ -85,6 +87,7 @@ export function createYearPlan(
     startingBalance: ts(options?.startingBalance ?? 0, deviceId, updatedAt),
     needsShare: ts(options?.needsShare ?? 0.5, deviceId, updatedAt),
     wantsShare: ts(options?.wantsShare ?? 0.3, deviceId, updatedAt),
+    kopilkaYieldApr: ts(options?.kopilkaYieldApr ?? 0, deviceId, updatedAt),
     months,
     weeks,
   };
@@ -137,6 +140,7 @@ export function createTemplateDocument(deviceId: string, year = 2027): BudgetDoc
     expenses: {},
     incomes: {},
     savingsTransfers: {},
+    recurringBills: {},
     cardBalance: ts<CardBalanceAnchor | null>(null, deviceId, 0),
   };
 }
@@ -218,6 +222,7 @@ export function createDemoDocument(deviceId: string, year = 2027): BudgetDocumen
     },
     incomes: {},
     savingsTransfers: {},
+    recurringBills: {},
     cardBalance: ts<CardBalanceAnchor | null>(null, deviceId, 0),
   };
 }

@@ -123,7 +123,7 @@ async function run() {
     const cardTextAfter = await page.locator('body').innerText();
     assert.ok(cardTextAfter.includes('23'), 'Card balance must reflect +5000 income and -1500 expense (23 500)');
 
-    // Reload and verify IndexedDB persistence
+    // Reload and verify IndexedDB persistence + edit + category toggle + search
     await page.reload({ waitUntil: 'networkidle' });
     await page.getByRole('button', { name: 'Недели' }).click();
     await page.getByLabel('Выбор месяца для недельного контроля').selectOption('0');
@@ -131,8 +131,29 @@ async function run() {
     assert.ok(persistedText.includes('Пятёрочка тестовая покупка'), 'Expense must persist after reload');
     assert.ok(persistedText.includes('Перевод на карту'), 'Income must persist after reload');
 
-    // Go to Yearly Plan, enter Jan actual balance 62000
+    // Toggle category in 1 tap (Нужды -> Желания) and toggle back
+    await page.getByRole('button', { name: 'Переключить категорию Пятёрочка тестовая покупка' }).click();
+    await page.waitForTimeout(150);
+    await page.getByRole('button', { name: 'Переключить категорию Пятёрочка тестовая покупка' }).click();
+    await page.waitForTimeout(150);
+
+    // Search filter narrows operations cleanly
+    await page.getByLabel('Поиск операций').fill('Пятёрочка');
+    assert.ok((await page.locator('body').innerText()).includes('Пятёрочка тестовая покупка'));
+    await page.getByLabel('Очистить поиск').click();
+
+    // Tap transaction to edit it & verify Save changes
+    await page.getByRole('button', { name: 'Изменить Пятёрочка тестовая покупка' }).click();
+    const editDlg = page.getByRole('dialog');
+    assert.ok((await editDlg.innerText()).includes('Редактировать трату'));
+    await editDlg.getByRole('button', { name: 'Сохранить изменения' }).click();
+    await page.waitForTimeout(150);
+
+    // Go to Yearly Plan, enter Jan actual balance 62000 & test 19% yield preset
     await page.getByRole('button', { name: 'План' }).click();
+    await page.getByRole('button', { name: '19%' }).click();
+    await page.waitForTimeout(150);
+    assert.ok((await page.locator('body').innerText()).includes('с 19%:'), 'Yield forecast must appear');
     const janActualInput = page.getByLabel('Январь 2027 Факт остатка');
     await janActualInput.fill('62000');
     await page.waitForTimeout(300);
@@ -141,10 +162,21 @@ async function run() {
     assert.ok(planText.includes('74'), 'Feb forecast must cascade from 62000 to 74 000,00');
     assert.ok(planText.includes('В графике'), 'Jan status must update to В графике');
 
-    // Check Overview cushion flips to Выполнено & test switching to December 2026 weekly tracking
+    // Check Overview cushion flips to Выполнено, CategoryBreakdown shows, & add/pay recurring bill
     await page.getByRole('button', { name: 'Обзор' }).click();
     const overviewText = await page.locator('body').innerText();
     assert.ok(overviewText.includes('Выполнено'), 'Mini-cushion (60k) must show Выполнено at 62k');
+    assert.ok(overviewText.includes('Куда ушли деньги'), 'Category breakdown card must render');
+
+    await page.getByRole('button', { name: 'Добавить' }).click();
+    const billDlg = page.getByRole('dialog');
+    await billDlg.getByPlaceholder('Связь, интернет, подписка, ЖКХ...').fill('Интернет');
+    await billDlg.getByPlaceholder('Например, 650').fill('800');
+    await billDlg.getByRole('button', { name: 'Сохранить' }).click();
+    await page.waitForTimeout(150);
+    await page.getByRole('button', { name: 'Оплатить' }).click();
+    await page.waitForTimeout(150);
+    assert.ok((await page.locator('body').innerText()).includes('Всё оплачено'), 'Recurring bill must mark paid');
 
     await page.getByRole('button', { name: /Траты/ }).click();
     await page.waitForTimeout(200);
@@ -243,6 +275,16 @@ async function run() {
     await iosPage.getByPlaceholder('Например, 1500').fill('500');
     await iosPage.getByRole('button', { name: 'Сохранить трату' }).click();
     await iosPage.waitForTimeout(300);
+
+    // Test iOS Shortcuts quick-add deep link (?add=expense&amount=420&title=Кофе)
+    await iosPage.goto(`${URL}/?add=expense&amount=420&title=${encodeURIComponent('Кофе')}`, {
+      waitUntil: 'networkidle',
+    });
+    const quickDlg = iosPage.getByRole('dialog');
+    await quickDlg.waitFor({ state: 'visible', timeout: 5000 });
+    assert.equal(await quickDlg.getByPlaceholder('Например, 1500').inputValue(), '420');
+    assert.equal(await quickDlg.getByPlaceholder(/Пятёрочка/).inputValue(), 'Кофе');
+    await quickDlg.getByRole('button', { name: 'Отмена' }).click();
 
     assert.equal(iosErrors.length, 0, `iOS had runtime errors: ${iosErrors.join('; ')}`);
     await iosCtx.close();

@@ -10,6 +10,7 @@ interface BudgetParamsSectionProps {
   onAddNextYear: () => void;
   onUpdateStartingBalance: (val: number) => void;
   onSetShares: (needsShare: number, wantsShare: number) => void;
+  onSetYieldApr: (apr: number) => void;
 }
 
 export const BudgetParamsSection: React.FC<BudgetParamsSectionProps> = ({
@@ -19,6 +20,7 @@ export const BudgetParamsSection: React.FC<BudgetParamsSectionProps> = ({
   onAddNextYear,
   onUpdateStartingBalance,
   onSetShares,
+  onSetYieldApr,
 }) => {
   const needsPct = Math.round(summary.needsShare * 100);
   const wantsPct = Math.round(summary.wantsShare * 100);
@@ -105,6 +107,21 @@ export const BudgetParamsSection: React.FC<BudgetParamsSectionProps> = ({
           </div>
         </div>
       </div>
+
+      <label className="field">
+        <span className="field-label">
+          Доходность Инвесткопилки (% годовых, для прогноза с капитализацией)
+        </span>
+        <input
+          className="input num"
+          type="number"
+          min="0"
+          max="50"
+          step="0.5"
+          value={summary.kopilkaYieldApr}
+          onChange={(e) => onSetYieldApr(parsePositiveNumber(e.target.value))}
+        />
+      </label>
     </div>
   );
 };

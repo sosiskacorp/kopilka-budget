@@ -20,6 +20,7 @@ interface SettingsViewProps {
   onAddNextYear: () => void;
   onUpdateStartingBalance: (val: number) => void;
   onSetShares: (needsShare: number, wantsShare: number) => void;
+  onSetYieldApr: (apr: number) => void;
   onSaveCushion: (goal: Partial<CushionGoal> & { id?: string; title: string; target: number }) => void;
   onDeleteCushion: (id: string) => void;
   onEnableSyncWithToken: (token: string) => Promise<boolean>;
@@ -34,6 +35,7 @@ interface SettingsViewProps {
   onImportJsonBackup: (file: File) => void;
   onLoadDemo: () => void;
   onResetAll: () => void;
+  onCopyQuickAddUrl: (url: string) => void;
 }
 
 export const SettingsView: React.FC<SettingsViewProps> = (props) => (
@@ -47,6 +49,7 @@ export const SettingsView: React.FC<SettingsViewProps> = (props) => (
         onAddNextYear={props.onAddNextYear}
         onUpdateStartingBalance={props.onUpdateStartingBalance}
         onSetShares={props.onSetShares}
+        onSetYieldApr={props.onSetYieldApr}
       />
     </div>
 
@@ -77,6 +80,7 @@ export const SettingsView: React.FC<SettingsViewProps> = (props) => (
       onImportJsonBackup={props.onImportJsonBackup}
       onLoadDemo={props.onLoadDemo}
       onResetAll={props.onResetAll}
+      onCopyQuickAddUrl={props.onCopyQuickAddUrl}
     />
   </div>
 );

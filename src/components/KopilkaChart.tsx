@@ -6,13 +6,16 @@ interface KopilkaChartProps {
   months: ComputedMonth[];
   cushions: CushionStatus[];
   startingBalance: number;
+  yieldApr?: number;
 }
 
 export const KopilkaChart: React.FC<KopilkaChartProps> = ({
   months,
   cushions,
   startingBalance,
+  yieldApr = 0,
 }) => {
+  const showYield = yieldApr > 0;
   const width = 760;
   const height = 270;
   const padL = 62;
@@ -23,10 +26,11 @@ export const KopilkaChart: React.FC<KopilkaChartProps> = ({
   const plotW = width - padL - padR;
   const plotH = height - padT - padB;
 
-  const { minVal, maxVal, forecastPts, actualPts, gridLines } = useMemo(() => {
+  const { minVal, maxVal, forecastPts, yieldPts, actualPts, gridLines } = useMemo(() => {
     const vals: number[] = [startingBalance];
     for (const m of months) {
       vals.push(m.forecastBalance);
+      if (showYield) vals.push(m.forecastWithYield);
       if (m.actualBalance !== null) vals.push(m.actualBalance);
     }
     for (const c of cushions) {
@@ -48,6 +52,15 @@ export const KopilkaChart: React.FC<KopilkaChartProps> = ({
       val: m.forecastBalance,
       label: m.shortLabel,
     }));
+
+    const yPts = showYield
+      ? months.map((m, i) => ({
+          x: xFor(i),
+          y: yFor(m.forecastWithYield),
+          val: m.forecastWithYield,
+          label: m.shortLabel,
+        }))
+      : [];
 
     const aPts = months
       .map((m, i) =>
@@ -72,10 +85,11 @@ export const KopilkaChart: React.FC<KopilkaChartProps> = ({
       minVal: min,
       maxVal: max,
       forecastPts: fPts,
+      yieldPts: yPts,
       actualPts: aPts,
       gridLines: grids,
     };
-  }, [months, cushions, startingBalance, plotW, plotH]);
+  }, [months, cushions, startingBalance, showYield, plotW, plotH]);
 
   const span = Math.max(1000, maxVal - minVal);
   const yFor = (v: number) => padT + plotH - ((v - minVal) / span) * plotH;
@@ -89,6 +103,10 @@ export const KopilkaChart: React.FC<KopilkaChartProps> = ({
     ` L ${forecastPts[forecastPts.length - 1].x.toFixed(1)} ${(padT + plotH).toFixed(1)} L ${forecastPts[0].x.toFixed(1)} ${(padT + plotH).toFixed(1)} Z`;
 
   const actualPath = actualPts
+    .map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`)
+    .join(' ');
+
+  const yieldPath = yieldPts
     .map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`)
     .join(' ');
 
@@ -111,6 +129,19 @@ export const KopilkaChart: React.FC<KopilkaChartProps> = ({
             />
             Прогноз
           </span>
+          {showYield && (
+            <span className="row" style={{ gap: 5 }}>
+              <span
+                style={{
+                  width: 12,
+                  height: 0,
+                  borderTop: '2.5px dashed var(--status-warn-fg)',
+                  display: 'inline-block',
+                }}
+              />
+              С {yieldApr}% годовых
+            </span>
+          )}
           <span className="row" style={{ gap: 5 }}>
             <span
               style={{
@@ -199,6 +230,33 @@ export const KopilkaChart: React.FC<KopilkaChartProps> = ({
           strokeLinecap="round"
           strokeLinejoin="round"
         />
+
+        {showYield && yieldPts.length > 1 && (
+          <>
+            <path
+              d={yieldPath}
+              fill="none"
+              stroke="var(--status-warn-fg)"
+              strokeWidth="2.2"
+              strokeDasharray="6 4"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+            {yieldPts.map((p, i) => (
+              <circle
+                key={`y-${i}`}
+                cx={p.x}
+                cy={p.y}
+                r="2.8"
+                fill="var(--bg-surface)"
+                stroke="var(--status-warn-fg)"
+                strokeWidth="1.6"
+              >
+                <title>{`${p.label}: с ${yieldApr}% годовых ${formatRub(p.val, 2)}`}</title>
+              </circle>
+            ))}
+          </>
+        )}
 
         {forecastPts.map((p, i) => (
           <g key={`f-${i}`}>

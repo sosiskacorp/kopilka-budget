@@ -1,6 +1,7 @@
-import React from 'react';
-import { ArrowDownLeft, Plus, Trash2 } from 'lucide-react';
+import React, { useState } from 'react';
+import { ArrowDownLeft, ArrowLeftRight, Plus, Search, Trash2, X } from 'lucide-react';
 import { MonthSelect } from '../components/ui';
+import type { EditingTransaction } from '../components/modals/AddTransactionModal';
 import { MONTH_GENITIVE_RU, MONTH_NAMES_RU } from '../core/calendar';
 import { getExpenseCategoryMeta, getIncomeCategoryMeta } from '../core/categories';
 import type { ComputedWeeklyMonth, YearlySummary } from '../core/budgetEngine';
@@ -8,17 +9,29 @@ import type { WeekManualPatch } from '../core/documentActions';
 import { formatRub, formatSignedRub, parsePositiveNumber } from '../core/numbers';
 import type { WeekIndex } from '../core/types';
 
+type TxFilter = 'all' | 'needs' | 'wants' | 'income' | 'savings';
+
 interface WeeklyViewProps {
   summary: YearlySummary;
   weekly: ComputedWeeklyMonth;
   selectedMonthIndex: number;
   onSelectMonth: (monthIndex: number) => void;
   onOpenAddTransaction: (mode: 'expense' | 'income', weekIndex: WeekIndex) => void;
+  onEditTransaction: (item: EditingTransaction) => void;
+  onToggleExpenseCategory: (expenseId: string) => void;
   onDeleteExpense: (expenseId: string) => void;
   onDeleteIncome: (incomeId: string) => void;
   onDeleteSavingsTransfer: (transferId: string) => void;
   onUpdateWeekManual: (monthIndex: number, weekIndex: WeekIndex, patch: WeekManualPatch) => void;
 }
+
+const FILTER_OPTIONS: { id: TxFilter; label: string }[] = [
+  { id: 'all', label: 'Все' },
+  { id: 'needs', label: 'Нужды' },
+  { id: 'wants', label: 'Желания' },
+  { id: 'income', label: 'Доходы' },
+  { id: 'savings', label: 'Копилка' },
+];
 
 function shortDate(iso: string): string {
   const m = iso.match(/^\d{4}-(\d{2})-(\d{2})$/);
@@ -31,60 +44,137 @@ export const WeeklyView: React.FC<WeeklyViewProps> = ({
   selectedMonthIndex,
   onSelectMonth,
   onOpenAddTransaction,
+  onEditTransaction,
+  onToggleExpenseCategory,
   onDeleteExpense,
   onDeleteIncome,
   onDeleteSavingsTransfer,
   onUpdateWeekManual,
 }) => {
+  const [searchQuery, setSearchQuery] = useState('');
+  const [filter, setFilter] = useState<TxFilter>('all');
+
   const month = summary.months[selectedMonthIndex];
+  const queryNorm = searchQuery.trim().toLowerCase();
+  const isFiltering = queryNorm.length > 0 || filter !== 'all';
+
+  const matchesQuery = (text: string) => !queryNorm || text.toLowerCase().includes(queryNorm);
 
   return (
     <div className="stack">
-      <div className="card row-between">
-        <div>
-          <div style={{ fontWeight: 700, fontSize: 16 }}>
-            Недельный контроль · {MONTH_NAMES_RU[selectedMonthIndex]} {summary.year}
+      <div className="card stack-sm" style={{ gap: 12 }}>
+        <div className="row-between">
+          <div>
+            <div style={{ fontWeight: 700, fontSize: 16 }}>
+              Недельный контроль · {MONTH_NAMES_RU[selectedMonthIndex]} {summary.year}
+            </div>
+            <div className="num muted" style={{ marginTop: 2 }}>
+              Лимит месяца: Нужды {formatRub(month.needsPlan)} · Желания {formatRub(month.wantsPlan)}
+              {weekly.isSplitByPayouts &&
+                ` (1–14: от аванса ${formatRub(month.advance)}, 15+: от ЗП ${formatRub(month.salary + month.extra + month.loggedExtraIncome)})`}
+            </div>
           </div>
-          <div className="num muted" style={{ marginTop: 2 }}>
-            Лимит месяца: Нужды {formatRub(month.needsPlan)} · Желания {formatRub(month.wantsPlan)}
-            {weekly.isSplitByPayouts &&
-              ` (1–14: от аванса ${formatRub(month.advance)}, 15+: от ЗП ${formatRub(month.salary + month.extra + month.loggedExtraIncome)})`}
+
+          <div className="row">
+            <MonthSelect
+              ariaLabel="Выбор месяца для недельного контроля"
+              value={selectedMonthIndex}
+              onChange={onSelectMonth}
+            />
+            <button
+              type="button"
+              className="btn btn-secondary"
+              onClick={() => onOpenAddTransaction('income', 0)}
+            >
+              <ArrowDownLeft size={16} />
+              Доход
+            </button>
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={() => onOpenAddTransaction('expense', 0)}
+            >
+              <Plus size={16} />
+              Трата
+            </button>
           </div>
         </div>
 
-        <div className="row">
-          <MonthSelect
-            ariaLabel="Выбор месяца для недельного контроля"
-            value={selectedMonthIndex}
-            onChange={onSelectMonth}
-          />
-          <button
-            type="button"
-            className="btn btn-secondary"
-            onClick={() => onOpenAddTransaction('income', 0)}
-          >
-            <ArrowDownLeft size={16} />
-            Доход
-          </button>
-          <button
-            type="button"
-            className="btn btn-primary"
-            onClick={() => onOpenAddTransaction('expense', 0)}
-          >
-            <Plus size={16} />
-            Трата
-          </button>
+        <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+          <div style={{ position: 'relative', flex: '1 1 200px', minWidth: 0 }}>
+            <Search
+              size={14}
+              color="var(--text-tertiary)"
+              style={{
+                position: 'absolute',
+                left: 10,
+                top: '50%',
+                transform: 'translateY(-50%)',
+                pointerEvents: 'none',
+              }}
+            />
+            <input
+              type="search"
+              aria-label="Поиск операций"
+              className="input"
+              style={{ paddingLeft: 32, paddingRight: searchQuery ? 30 : 10, paddingTop: 7, paddingBottom: 7 }}
+              placeholder="Поиск по операциям и категориям..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                aria-label="Очистить поиск"
+                onClick={() => setSearchQuery('')}
+                style={{
+                  position: 'absolute',
+                  right: 6,
+                  top: '50%',
+                  transform: 'translateY(-50%)',
+                  background: 'transparent',
+                  border: 0,
+                  padding: 4,
+                  color: 'var(--text-tertiary)',
+                }}
+              >
+                <X size={14} />
+              </button>
+            )}
+          </div>
+          <div className="row" style={{ gap: 5, flexWrap: 'wrap' }}>
+            {FILTER_OPTIONS.map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                className={`filter-chip ${filter === opt.id ? 'active' : ''}`}
+                onClick={() => setFilter(opt.id)}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
         </div>
       </div>
 
       <div className="grid-2">
         {weekly.weeks.map((w) => {
-          const needsPct = w.needsLimit > 0 ? Math.min(100, (w.actualNeeds / w.needsLimit) * 100) : 0;
-          const wantsPct = w.wantsLimit > 0 ? Math.min(100, (w.actualWants / w.wantsLimit) * 100) : 0;
+          const needsPct =
+            w.effectiveNeedsLimit > 0
+              ? Math.min(100, Math.max(0, (w.actualNeeds / w.effectiveNeedsLimit) * 100))
+              : w.actualNeeds > 0
+                ? 100
+                : 0;
+          const wantsPct =
+            w.effectiveWantsLimit > 0
+              ? Math.min(100, Math.max(0, (w.actualWants / w.effectiveWantsLimit) * 100))
+              : w.actualWants > 0
+                ? 100
+                : 0;
           const totalColor =
-            w.remainingTotal > 0
+            w.effectiveRemainingTotal > 0
               ? 'pill-success'
-              : w.remainingTotal === 0
+              : w.effectiveRemainingTotal === 0
                 ? 'pill-neutral'
                 : 'pill-danger';
 
@@ -95,6 +185,32 @@ export const WeeklyView: React.FC<WeeklyViewProps> = ({
                 ? `ЗП (${month.salaryPaydayLabel})`
                 : null;
 
+          const visibleSavings =
+            filter === 'all' || filter === 'savings'
+              ? w.savingsTransfers.filter((tr) => matchesQuery(`${tr.title} копилка инвесткопилка`))
+              : [];
+          const visibleIncomes =
+            filter === 'all' || filter === 'income'
+              ? w.incomes.filter((inc) => {
+                  const meta = getIncomeCategoryMeta(inc.kind);
+                  return matchesQuery(`${inc.title} ${meta.label} ${meta.shortLabel}`);
+                })
+              : [];
+          const visibleExpenses =
+            filter === 'all' || filter === 'needs' || filter === 'wants'
+              ? w.entries.filter((entry) => {
+                  if (filter === 'needs' && entry.category !== 'needs') return false;
+                  if (filter === 'wants' && entry.category !== 'wants') return false;
+                  const meta = getExpenseCategoryMeta(entry.subcategory);
+                  return matchesQuery(
+                    `${entry.title} ${meta?.label ?? ''} ${entry.category === 'needs' ? 'нужды' : 'желания'}`,
+                  );
+                })
+              : [];
+
+          const hasVisibleRows =
+            visibleSavings.length > 0 || visibleIncomes.length > 0 || visibleExpenses.length > 0;
+
           return (
             <div key={w.weekIndex} className="card stack-sm" style={{ gap: 12 }}>
               <div className="row-between">
@@ -103,26 +219,48 @@ export const WeeklyView: React.FC<WeeklyViewProps> = ({
                   {fundingBadge && <span className="pill pill-neutral">{fundingBadge}</span>}
                 </div>
                 <span className={`pill num ${totalColor}`}>
-                  Остаток: {formatSignedRub(w.remainingTotal)}
+                  Остаток: {formatSignedRub(w.effectiveRemainingTotal)}
                 </span>
               </div>
+
+              {w.carryoverTotal !== 0 && (
+                <div
+                  className="num"
+                  style={{
+                    padding: '6px 10px',
+                    borderRadius: 'var(--radius-control)',
+                    background: 'var(--bg-subtle)',
+                    borderLeft: `3px solid ${
+                      w.carryoverTotal < 0 ? 'var(--status-warn-fg)' : 'var(--status-success-fg)'
+                    }`,
+                    fontSize: 12,
+                    color: 'var(--text-secondary)',
+                  }}
+                >
+                  Перенос с пред. недели: <strong>{formatSignedRub(w.carryoverTotal)}</strong>{' '}
+                  (Нужды {formatSignedRub(w.carryoverNeeds)}, Желания{' '}
+                  {formatSignedRub(w.carryoverWants)})
+                </div>
+              )}
 
               <div className="stack-sm" style={{ gap: 8 }}>
                 {[
                   {
                     name: 'Нужды',
                     actual: w.actualNeeds,
-                    limit: w.needsLimit,
+                    limit: w.effectiveNeedsLimit,
+                    baseLimit: w.needsLimit,
                     pct: needsPct,
-                    over: w.remainingNeeds < 0,
+                    over: w.effectiveRemainingNeeds < 0,
                     barClass: '',
                   },
                   {
                     name: 'Желания',
                     actual: w.actualWants,
-                    limit: w.wantsLimit,
+                    limit: w.effectiveWantsLimit,
+                    baseLimit: w.wantsLimit,
                     pct: wantsPct,
-                    over: w.remainingWants < 0,
+                    over: w.effectiveRemainingWants < 0,
                     barClass: 'warn',
                   },
                 ].map((cat) => (
@@ -131,6 +269,12 @@ export const WeeklyView: React.FC<WeeklyViewProps> = ({
                       <span>{cat.name}</span>
                       <span className="num">
                         <strong>{formatRub(cat.actual)}</strong> / {formatRub(cat.limit)}
+                        {cat.limit !== cat.baseLimit && (
+                          <span className="muted" style={{ fontSize: 11 }}>
+                            {' '}
+                            (база {formatRub(cat.baseLimit)})
+                          </span>
+                        )}
                       </span>
                     </div>
                     <div className="progress-track">
@@ -214,14 +358,19 @@ export const WeeklyView: React.FC<WeeklyViewProps> = ({
                 </div>
               </div>
 
-              {(w.entries.length > 0 || w.incomes.length > 0 || w.savingsTransfers.length > 0) && (
+              {hasVisibleRows ? (
                 <div
                   className="stack-sm"
                   style={{ borderTop: '1px solid var(--separator)', paddingTop: 8, gap: 6 }}
                 >
-                  {w.savingsTransfers.map((tr) => (
+                  {visibleSavings.map((tr) => (
                     <div key={tr.id} className="tx-row">
-                      <div className="tx-row-main">
+                      <button
+                        type="button"
+                        className="tx-row-main-btn"
+                        aria-label={`Изменить ${tr.title}`}
+                        onClick={() => onEditTransaction({ mode: 'savings', entry: tr })}
+                      >
                         <div className="tx-row-title" title={tr.title}>
                           {tr.title}
                         </div>
@@ -231,7 +380,7 @@ export const WeeklyView: React.FC<WeeklyViewProps> = ({
                           </span>
                           <span className="num">{shortDate(tr.date)}</span>
                         </div>
-                      </div>
+                      </button>
                       <div className="tx-row-actions">
                         <span className="num" style={{ fontWeight: 600 }}>
                           {tr.direction === 'to_kopilka' ? '→ ' : '← '}
@@ -248,7 +397,7 @@ export const WeeklyView: React.FC<WeeklyViewProps> = ({
                       </div>
                     </div>
                   ))}
-                  {w.incomes.map((inc) => {
+                  {visibleIncomes.map((inc) => {
                     const meta = getIncomeCategoryMeta(inc.kind);
                     const forLabel =
                       inc.forMonthIndex !== undefined && inc.forYear !== undefined
@@ -257,7 +406,12 @@ export const WeeklyView: React.FC<WeeklyViewProps> = ({
                     const fullTitle = `${inc.title}${forLabel && !inc.title.includes(forLabel) ? ` (${forLabel})` : ''}`;
                     return (
                       <div key={inc.id} className="tx-row">
-                        <div className="tx-row-main">
+                        <button
+                          type="button"
+                          className="tx-row-main-btn"
+                          aria-label={`Изменить ${inc.title}`}
+                          onClick={() => onEditTransaction({ mode: 'income', entry: inc })}
+                        >
                           <div className="tx-row-title" title={fullTitle}>
                             {fullTitle}
                           </div>
@@ -267,7 +421,7 @@ export const WeeklyView: React.FC<WeeklyViewProps> = ({
                             </span>
                             <span className="num">{shortDate(inc.date)}</span>
                           </div>
-                        </div>
+                        </button>
                         <div className="tx-row-actions">
                           <span
                             className="num"
@@ -288,21 +442,37 @@ export const WeeklyView: React.FC<WeeklyViewProps> = ({
                     );
                   })}
 
-                  {w.entries.map((entry) => {
+                  {visibleExpenses.map((entry) => {
                     const subMeta = getExpenseCategoryMeta(entry.subcategory);
                     const bucketLabel = entry.category === 'needs' ? 'Нужды' : 'Желания';
                     return (
                       <div key={entry.id} className="tx-row">
                         <div className="tx-row-main">
-                          <div className="tx-row-title" title={entry.title}>
-                            {entry.title}
-                          </div>
+                          <button
+                            type="button"
+                            className="tx-row-main-btn"
+                            aria-label={`Изменить ${entry.title}`}
+                            onClick={() => onEditTransaction({ mode: 'expense', entry })}
+                          >
+                            <div className="tx-row-title" title={entry.title}>
+                              {entry.title}
+                            </div>
+                          </button>
                           <div className="tx-row-meta">
-                            <span
-                              className={`pill ${entry.category === 'needs' ? 'pill-accent' : 'pill-warn'}`}
+                            <button
+                              type="button"
+                              className="tx-toggle-btn"
+                              title="Переключить Нужды ↔ Желания"
+                              aria-label={`Переключить категорию ${entry.title}`}
+                              onClick={() => onToggleExpenseCategory(entry.id)}
                             >
-                              {subMeta ? `${subMeta.emoji} ${subMeta.label}` : bucketLabel}
-                            </span>
+                              <span
+                                className={`pill ${entry.category === 'needs' ? 'pill-accent' : 'pill-warn'}`}
+                              >
+                                {subMeta ? `${subMeta.emoji} ${subMeta.label}` : bucketLabel}{' '}
+                                <ArrowLeftRight size={10} />
+                              </span>
+                            </button>
                             <span className="num">{shortDate(entry.date)}</span>
                           </div>
                         </div>
@@ -323,6 +493,15 @@ export const WeeklyView: React.FC<WeeklyViewProps> = ({
                     );
                   })}
                 </div>
+              ) : (
+                isFiltering && (
+                  <div
+                    className="muted"
+                    style={{ borderTop: '1px solid var(--separator)', paddingTop: 8, fontSize: 12 }}
+                  >
+                    Нет операций по фильтру
+                  </div>
+                )
               )}
             </div>
           );

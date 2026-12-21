@@ -18,6 +18,7 @@ interface YearlyPlanViewProps {
   summary: YearlySummary;
   onUpdateMonth: (monthIndex: number, patch: MonthPatch) => void;
   onSetShares: (needsShare: number, wantsShare: number) => void;
+  onSetYieldApr: (apr: number) => void;
 }
 
 const SHARE_PRESETS = [
@@ -26,11 +27,14 @@ const SHARE_PRESETS = [
   { value: '40/30', label: '40 / 30 / 30', needs: 0.4, wants: 0.3 },
 ] as const;
 
+const YIELD_PRESETS = [0, 16, 19, 21] as const;
+
 export const YearlyPlanView: React.FC<YearlyPlanViewProps> = ({
   platform,
   summary,
   onUpdateMonth,
   onSetShares,
+  onSetYieldApr,
 }) => {
   const [editingMonth, setEditingMonth] = useState<ComputedMonth | null>(null);
 
@@ -47,18 +51,39 @@ export const YearlyPlanView: React.FC<YearlyPlanViewProps> = ({
             Доход: {formatRub(summary.totalIncome)} · План копилки:{' '}
             {formatRub(summary.totalSavingsPlan)} · Прогноз на декабрь:{' '}
             <strong>{formatRub(summary.finalForecastBalance, 2)}</strong>
+            {summary.kopilkaYieldApr > 0 && (
+              <>
+                {' '}
+                · с {summary.kopilkaYieldApr}%:{' '}
+                <strong style={{ color: 'var(--status-warn-fg)' }}>
+                  {formatRub(summary.finalForecastWithYield, 2)}
+                </strong>{' '}
+                (+{formatRub(summary.totalProjectedInterest)})
+              </>
+            )}
           </div>
         </div>
 
-        <SegmentedControl
-          ariaLabel="Быстрые пропорции бюджета"
-          value={currentPreset}
-          options={SHARE_PRESETS.map((p) => ({ value: p.value, label: p.label }))}
-          onChange={(val) => {
-            const found = SHARE_PRESETS.find((p) => p.value === val);
-            if (found) onSetShares(found.needs, found.wants);
-          }}
-        />
+        <div className="row" style={{ gap: 8 }}>
+          <SegmentedControl
+            ariaLabel="Быстрые пропорции бюджета"
+            value={currentPreset}
+            options={SHARE_PRESETS.map((p) => ({ value: p.value, label: p.label }))}
+            onChange={(val) => {
+              const found = SHARE_PRESETS.find((p) => p.value === val);
+              if (found) onSetShares(found.needs, found.wants);
+            }}
+          />
+          <SegmentedControl
+            ariaLabel="Доходность Инвесткопилки (% годовых)"
+            value={String(summary.kopilkaYieldApr)}
+            options={YIELD_PRESETS.map((apr) => ({
+              value: String(apr),
+              label: apr === 0 ? '0%' : `${apr}%`,
+            }))}
+            onChange={(val) => onSetYieldApr(Number(val))}
+          />
+        </div>
       </div>
 
       {platform === 'ios' ? (
@@ -266,6 +291,7 @@ export const YearlyPlanView: React.FC<YearlyPlanViewProps> = ({
           months={summary.months}
           cushions={summary.cushions}
           startingBalance={summary.startingBalance}
+          yieldApr={summary.kopilkaYieldApr}
         />
       </div>
 

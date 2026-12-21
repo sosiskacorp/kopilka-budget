@@ -3,15 +3,19 @@ import { AppShell } from './components/AppShell';
 import type { TabId } from './components/AppShell';
 import { ActualBalanceModal } from './components/modals/ActualBalanceModal';
 import { AddTransactionModal } from './components/modals/AddTransactionModal';
-import type { TransactionMode } from './components/modals/AddTransactionModal';
+import type {
+  EditingTransaction,
+  TransactionMode,
+} from './components/modals/AddTransactionModal';
 import { CardBalanceModal } from './components/modals/CardBalanceModal';
 import { BankStatementImportModal } from './components/modals/BankStatementImportModal';
 import { PairingQrModal } from './components/modals/PairingQrModal';
-import { getYearTimeline, resolveDefaultMonthIndex } from './core/budgetEngine';
+import { getYearTimeline, resolveDefaultMonthIndex, resolveDefaultWeekIndex } from './core/budgetEngine';
 import { extractPdfPagesText } from './core/pdfTextExtractor';
+import { parseQuickAddParams } from './core/quickAddUrl';
 import { encodePairingUrl } from './core/syncAdapters';
 import { parseTbankStatementText, type ParsedBankStatement } from './core/tbankParser';
-import type { WeekIndex } from './core/types';
+import type { ExpenseCategory, WeekIndex } from './core/types';
 import { useBudgetStore } from './hooks/useBudgetStore';
 import { usePlatformTheme } from './hooks/usePlatformTheme';
 import { useSync } from './hooks/useSync';
@@ -29,6 +33,10 @@ export const App: React.FC = () => {
   const [txModalMode, setTxModalMode] = useState<TransactionMode>('expense');
   const [txModalWeek, setTxModalWeek] = useState<WeekIndex | undefined>(undefined);
   const [txModalAmount, setTxModalAmount] = useState<number | undefined>(undefined);
+  const [txModalTitle, setTxModalTitle] = useState<string | undefined>(undefined);
+  const [txModalCategory, setTxModalCategory] = useState<ExpenseCategory | undefined>(undefined);
+  const [editingTx, setEditingTx] = useState<EditingTransaction | null>(null);
+  const quickAddHandledRef = useRef(false);
   const [cardModalOpen, setCardModalOpen] = useState(false);
   const [actualModalOpen, setActualModalOpen] = useState(false);
   const [qrModalOpen, setQrModalOpen] = useState(false);
@@ -72,6 +80,8 @@ export const App: React.FC = () => {
     summary,
     weekly,
     cardSummary,
+    categoryBreakdown,
+    billsSummary,
     lastLocalEditAt,
     replaceDocFromRemote,
     actions,
@@ -80,6 +90,63 @@ export const App: React.FC = () => {
   useEffect(() => {
     setSelectedMonthIndex(resolveDefaultMonthIndex(activeYear));
   }, [activeYear]);
+
+  // Process iOS Shortcuts quick-add deep link (?add=expense&amount=...&title=...&autosave=1)
+  useEffect(() => {
+    if (!doc || quickAddHandledRef.current) return;
+    const intent = parseQuickAddParams(window.location.search);
+    if (!intent) return;
+    quickAddHandledRef.current = true;
+
+    const cleanUrl = window.location.pathname + window.location.hash;
+    window.history.replaceState({}, '', cleanUrl);
+
+    if (intent.autosave && intent.amount && intent.amount > 0) {
+      const now = new Date();
+      const wk = resolveDefaultWeekIndex(now.getFullYear(), now.getMonth(), now);
+      if (intent.mode === 'expense') {
+        actions.addExpense({
+          year: now.getFullYear(),
+          monthIndex: now.getMonth(),
+          weekIndex: wk,
+          category: intent.category ?? 'wants',
+          amount: intent.amount,
+          title: intent.title ?? 'Быстрая трата',
+          date: now.toISOString().slice(0, 10),
+        });
+      } else if (intent.mode === 'income') {
+        actions.addIncome({
+          year: now.getFullYear(),
+          monthIndex: now.getMonth(),
+          weekIndex: wk,
+          kind: 'transfer',
+          amount: intent.amount,
+          title: intent.title ?? 'Быстрый доход',
+          date: now.toISOString().slice(0, 10),
+          includeInBudget: true,
+        });
+      } else {
+        actions.addSavingsTransfer({
+          year: now.getFullYear(),
+          monthIndex: now.getMonth(),
+          weekIndex: wk,
+          direction: 'to_kopilka',
+          amount: intent.amount,
+          title: intent.title ?? 'Перевод в Инвесткопилку',
+          date: now.toISOString().slice(0, 10),
+        });
+      }
+      return;
+    }
+
+    setEditingTx(null);
+    setTxModalMode(intent.mode);
+    setTxModalWeek(undefined);
+    setTxModalAmount(intent.amount);
+    setTxModalTitle(intent.title);
+    setTxModalCategory(intent.category);
+    setTxModalOpen(true);
+  }, [doc, actions]);
 
   const {
     syncConfig,
@@ -101,10 +168,30 @@ export const App: React.FC = () => {
   }
 
   const openTransaction = (mode: TransactionMode, week?: WeekIndex, suggestedAmount?: number) => {
+    setEditingTx(null);
     setTxModalMode(mode);
     setTxModalWeek(week);
     setTxModalAmount(suggestedAmount);
+    setTxModalTitle(undefined);
+    setTxModalCategory(undefined);
     setTxModalOpen(true);
+  };
+
+  const openEditTransaction = (item: EditingTransaction) => {
+    setEditingTx(item);
+    setTxModalMode(item.mode);
+    setTxModalOpen(true);
+  };
+
+  const handleCopyQuickAddUrl = (url: string) => {
+    if (navigator.clipboard?.writeText) {
+      void navigator.clipboard.writeText(url).then(
+        () => showToast('URL для «Команд» iOS скопирован'),
+        () => showToast(url),
+      );
+    } else {
+      showToast(url);
+    }
   };
 
   const timeline = getYearTimeline(activeYear);
@@ -159,6 +246,8 @@ export const App: React.FC = () => {
             summary={summary}
             weekly={weekly}
             cardSummary={cardSummary}
+            categoryBreakdown={categoryBreakdown}
+            billsSummary={billsSummary}
             selectedMonthIndex={selectedMonthIndex}
             onSelectMonth={setSelectedMonthIndex}
             onOpenAddTransaction={openTransaction}
@@ -171,6 +260,10 @@ export const App: React.FC = () => {
               actions.openCalendarYear(curYear);
               setActiveTab('weekly');
             }}
+            onSaveBill={actions.saveRecurringBill}
+            onDeleteBill={actions.deleteRecurringBill}
+            onMarkBillPaid={actions.markRecurringBillPaid}
+            onUnmarkBillPaid={actions.unmarkRecurringBillPaid}
             onLoadDemo={actions.loadDemo}
             onImportExcelClick={() => quickExcelRef.current?.click()}
             onImportPdfClick={() => pdfInputRef.current?.click()}
@@ -183,6 +276,8 @@ export const App: React.FC = () => {
             selectedMonthIndex={selectedMonthIndex}
             onSelectMonth={setSelectedMonthIndex}
             onOpenAddTransaction={(mode, w) => openTransaction(mode, w)}
+            onEditTransaction={openEditTransaction}
+            onToggleExpenseCategory={actions.toggleExpenseCategory}
             onDeleteExpense={actions.deleteExpense}
             onDeleteIncome={actions.deleteIncome}
             onDeleteSavingsTransfer={actions.deleteSavingsTransfer}
@@ -195,6 +290,7 @@ export const App: React.FC = () => {
             summary={summary}
             onUpdateMonth={actions.updateMonth}
             onSetShares={actions.setShares}
+            onSetYieldApr={actions.setKopilkaYieldApr}
           />
         )}
         {activeTab === 'settings' && (
@@ -211,6 +307,7 @@ export const App: React.FC = () => {
             onAddNextYear={actions.addNextYear}
             onUpdateStartingBalance={actions.updateStartingBalance}
             onSetShares={actions.setShares}
+            onSetYieldApr={actions.setKopilkaYieldApr}
             onSaveCushion={actions.saveCushion}
             onDeleteCushion={actions.deleteCushion}
             onEnableSyncWithToken={enableWithGitHubToken}
@@ -225,21 +322,34 @@ export const App: React.FC = () => {
             onImportJsonBackup={actions.importJsonBackup}
             onLoadDemo={actions.loadDemo}
             onResetAll={actions.resetAll}
+            onCopyQuickAddUrl={handleCopyQuickAddUrl}
           />
         )}
       </AppShell>
 
       <AddTransactionModal
         open={txModalOpen}
-        onClose={() => setTxModalOpen(false)}
+        onClose={() => {
+          setTxModalOpen(false);
+          setEditingTx(null);
+        }}
         initialMode={txModalMode}
         activeYear={activeYear}
         defaultMonthIndex={selectedMonthIndex}
         defaultWeekIndex={txModalWeek}
         defaultAmount={txModalAmount}
+        defaultTitle={txModalTitle}
+        defaultCategory={txModalCategory}
+        editing={editingTx}
         onAddExpense={actions.addExpense}
         onAddIncome={actions.addIncome}
         onAddSavingsTransfer={actions.addSavingsTransfer}
+        onUpdateExpense={actions.updateExpense}
+        onUpdateIncome={actions.updateIncome}
+        onUpdateSavingsTransfer={actions.updateSavingsTransfer}
+        onDeleteExpense={actions.deleteExpense}
+        onDeleteIncome={actions.deleteIncome}
+        onDeleteSavingsTransfer={actions.deleteSavingsTransfer}
       />
 
       <CardBalanceModal

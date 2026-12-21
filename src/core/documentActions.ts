@@ -1,3 +1,4 @@
+import { formatDateIso, getCurrentWeekIndex, getDaysInMonth } from './calendar';
 import { createEmptyMonth, createEmptyWeek, createYearPlan, ts } from './factories';
 import type {
   BudgetDocument,
@@ -8,6 +9,7 @@ import type {
   ExpenseSubcategory,
   IncomeEntry,
   IncomeKind,
+  RecurringBill,
   SavingsDirection,
   SavingsTransferEntry,
   WeekIndex,
@@ -438,4 +440,308 @@ export function addNextYear(
     now,
   );
   return { doc: updated, nextYear };
+}
+
+export type ExpensePatch = Partial<
+  Pick<
+    ExpenseEntry,
+    'year' | 'monthIndex' | 'weekIndex' | 'category' | 'subcategory' | 'amount' | 'title' | 'date'
+  >
+>;
+
+export type IncomePatch = Partial<
+  Pick<
+    IncomeEntry,
+    | 'year'
+    | 'monthIndex'
+    | 'weekIndex'
+    | 'kind'
+    | 'amount'
+    | 'title'
+    | 'date'
+    | 'forYear'
+    | 'forMonthIndex'
+    | 'includeInBudget'
+  >
+>;
+
+export type SavingsTransferPatch = Partial<
+  Pick<
+    SavingsTransferEntry,
+    'year' | 'monthIndex' | 'weekIndex' | 'direction' | 'amount' | 'title' | 'date'
+  >
+>;
+
+export function updateExpense(
+  doc: BudgetDocument,
+  deviceId: string,
+  expenseId: string,
+  patch: ExpensePatch,
+  now = Date.now(),
+): BudgetDocument {
+  const existing = doc.expenses[expenseId];
+  if (!existing) return doc;
+  return {
+    ...doc,
+    expenses: {
+      ...doc.expenses,
+      [expenseId]: {
+        ...existing,
+        ...patch,
+        id: existing.id,
+        createdAt: existing.createdAt,
+        updatedAt: now,
+        deviceId,
+      },
+    },
+  };
+}
+
+export function toggleExpenseCategory(
+  doc: BudgetDocument,
+  deviceId: string,
+  expenseId: string,
+  now = Date.now(),
+): BudgetDocument {
+  const existing = doc.expenses[expenseId];
+  if (!existing || existing.deleted) return doc;
+  const nextCategory: ExpenseCategory = existing.category === 'needs' ? 'wants' : 'needs';
+  const nextSubcategory: ExpenseSubcategory | undefined =
+    existing.subcategory === 'other_needs'
+      ? 'other_wants'
+      : existing.subcategory === 'other_wants'
+        ? 'other_needs'
+        : existing.subcategory;
+  return updateExpense(
+    doc,
+    deviceId,
+    expenseId,
+    { category: nextCategory, subcategory: nextSubcategory },
+    now,
+  );
+}
+
+export function updateIncome(
+  doc: BudgetDocument,
+  deviceId: string,
+  incomeId: string,
+  patch: IncomePatch,
+  now = Date.now(),
+): BudgetDocument {
+  const incomes = doc.incomes ?? {};
+  const existing = incomes[incomeId];
+  if (!existing) return doc;
+  return {
+    ...doc,
+    incomes: {
+      ...incomes,
+      [incomeId]: {
+        ...existing,
+        ...patch,
+        id: existing.id,
+        createdAt: existing.createdAt,
+        updatedAt: now,
+        deviceId,
+      },
+    },
+  };
+}
+
+export function updateSavingsTransfer(
+  doc: BudgetDocument,
+  deviceId: string,
+  transferId: string,
+  patch: SavingsTransferPatch,
+  now = Date.now(),
+): BudgetDocument {
+  const savings = doc.savingsTransfers ?? {};
+  const existing = savings[transferId];
+  if (!existing) return doc;
+  return {
+    ...doc,
+    savingsTransfers: {
+      ...savings,
+      [transferId]: {
+        ...existing,
+        ...patch,
+        id: existing.id,
+        createdAt: existing.createdAt,
+        updatedAt: now,
+        deviceId,
+      },
+    },
+  };
+}
+
+export function setKopilkaYieldApr(
+  doc: BudgetDocument,
+  deviceId: string,
+  year: number,
+  apr: number,
+  now = Date.now(),
+): BudgetDocument {
+  const yearKey = String(year);
+  const plan = doc.years[yearKey];
+  if (!plan) return doc;
+  const clamped = Math.max(0, Math.min(50, Number.isFinite(apr) ? Math.round(apr * 100) / 100 : 0));
+  return {
+    ...doc,
+    years: {
+      ...doc.years,
+      [yearKey]: { ...plan, kopilkaYieldApr: ts(clamped, deviceId, now) },
+    },
+  };
+}
+
+export interface SaveRecurringBillPayload {
+  id?: string;
+  title: string;
+  amount: number;
+  dayOfMonth: number;
+  category: ExpenseCategory;
+  subcategory?: ExpenseSubcategory;
+}
+
+export function saveRecurringBill(
+  doc: BudgetDocument,
+  deviceId: string,
+  payload: SaveRecurringBillPayload,
+  now = Date.now(),
+): BudgetDocument {
+  const bills = doc.recurringBills ?? {};
+  const id = payload.id ?? `bill-${now}-${Math.random().toString(36).slice(2, 6)}`;
+  const existing = bills[id];
+  const dayOfMonth = Math.max(1, Math.min(31, Math.round(payload.dayOfMonth) || 1));
+  const entry: RecurringBill = {
+    id,
+    title: payload.title.trim(),
+    amount: Math.max(0, payload.amount),
+    dayOfMonth,
+    category: payload.category,
+    subcategory: payload.subcategory,
+    paidMonths: existing?.paidMonths ?? {},
+    updatedAt: now,
+    deviceId,
+  };
+  return {
+    ...doc,
+    recurringBills: { ...bills, [id]: entry },
+  };
+}
+
+export function deleteRecurringBill(
+  doc: BudgetDocument,
+  deviceId: string,
+  billId: string,
+  now = Date.now(),
+): BudgetDocument {
+  const bills = doc.recurringBills ?? {};
+  const existing = bills[billId];
+  if (!existing) return doc;
+  return {
+    ...doc,
+    recurringBills: {
+      ...bills,
+      [billId]: { ...existing, deleted: true, updatedAt: now, deviceId },
+    },
+  };
+}
+
+export function getBillMonthKey(year: number, monthIndex: number): string {
+  return `${year}-${String(monthIndex + 1).padStart(2, '0')}`;
+}
+
+export function markRecurringBillPaid(
+  doc: BudgetDocument,
+  deviceId: string,
+  billId: string,
+  year: number,
+  monthIndex: number,
+  now = Date.now(),
+): BudgetDocument {
+  const bills = doc.recurringBills ?? {};
+  const bill = bills[billId];
+  if (!bill || bill.deleted) return doc;
+
+  const ym = getBillMonthKey(year, monthIndex);
+  const existingExpId = bill.paidMonths[ym];
+  if (existingExpId && doc.expenses[existingExpId] && !doc.expenses[existingExpId].deleted) {
+    return doc;
+  }
+
+  const day = Math.min(bill.dayOfMonth, getDaysInMonth(year, monthIndex));
+  const weekIndex = getCurrentWeekIndex(day);
+  const date = formatDateIso(year, monthIndex, day);
+
+  const preservedActiveYear = doc.activeYear;
+  let nextDoc = doc.years[String(year)] ? doc : ensureYear(doc, deviceId, year, undefined, now).doc;
+  if (nextDoc.activeYear !== preservedActiveYear) {
+    nextDoc = { ...nextDoc, activeYear: preservedActiveYear };
+  }
+
+  const prevIds = new Set(Object.keys(nextDoc.expenses));
+  nextDoc = addExpense(
+    nextDoc,
+    deviceId,
+    {
+      year,
+      monthIndex,
+      weekIndex,
+      category: bill.category,
+      subcategory: bill.subcategory,
+      amount: bill.amount,
+      title: bill.title,
+      date,
+    },
+    now,
+  );
+
+  const newExpenseId = Object.keys(nextDoc.expenses).find((k) => !prevIds.has(k));
+  if (!newExpenseId) return nextDoc;
+
+  return {
+    ...nextDoc,
+    recurringBills: {
+      ...(nextDoc.recurringBills ?? {}),
+      [billId]: {
+        ...bill,
+        paidMonths: { ...bill.paidMonths, [ym]: newExpenseId },
+        updatedAt: now,
+        deviceId,
+      },
+    },
+  };
+}
+
+export function unmarkRecurringBillPaid(
+  doc: BudgetDocument,
+  deviceId: string,
+  billId: string,
+  year: number,
+  monthIndex: number,
+  now = Date.now(),
+): BudgetDocument {
+  const bills = doc.recurringBills ?? {};
+  const bill = bills[billId];
+  if (!bill || bill.deleted) return doc;
+
+  const ym = getBillMonthKey(year, monthIndex);
+  const expId = bill.paidMonths[ym];
+  let nextDoc = expId ? deleteExpense(doc, deviceId, expId, now) : doc;
+
+  const nextPaidMonths = { ...bill.paidMonths };
+  delete nextPaidMonths[ym];
+
+  return {
+    ...nextDoc,
+    recurringBills: {
+      ...(nextDoc.recurringBills ?? {}),
+      [billId]: {
+        ...bill,
+        paidMonths: nextPaidMonths,
+        updatedAt: now,
+        deviceId,
+      },
+    },
+  };
 }

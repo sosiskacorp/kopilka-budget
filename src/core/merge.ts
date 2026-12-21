@@ -1,4 +1,4 @@
-import { createEmptyMonth, createEmptyWeek, normalizeDocument } from './factories';
+import { createEmptyMonth, createEmptyWeek, normalizeDocument, ts } from './factories';
 import type {
   BudgetDocument,
   CardBalanceAnchor,
@@ -6,6 +6,7 @@ import type {
   ExpenseEntry,
   IncomeEntry,
   MonthInputs,
+  RecurringBill,
   SavingsTransferEntry,
   Timestamped,
   WeekIndex,
@@ -66,6 +67,10 @@ function mergeYearPlan(a: YearPlan, b: YearPlan): YearPlan {
     startingBalance: pickNewer(a.startingBalance, b.startingBalance),
     needsShare: pickNewer(a.needsShare, b.needsShare),
     wantsShare: pickNewer(a.wantsShare, b.wantsShare),
+    kopilkaYieldApr: pickNewer(
+      a.kopilkaYieldApr ?? ts(0, 'merge', 0),
+      b.kopilkaYieldApr ?? ts(0, 'merge', 0),
+    ),
     months,
     weeks,
   };
@@ -109,6 +114,10 @@ export function mergeDocuments(localRaw: BudgetDocument, remoteRaw: BudgetDocume
     savingsTransfers: mergeRecord<SavingsTransferEntry>(
       local.savingsTransfers ?? {},
       remote.savingsTransfers ?? {},
+    ),
+    recurringBills: mergeRecord<RecurringBill>(
+      local.recurringBills ?? {},
+      remote.recurringBills ?? {},
     ),
     cardBalance: pickNewer<CardBalanceAnchor | null>(
       local.cardBalance!,

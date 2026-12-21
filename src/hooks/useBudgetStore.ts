@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   computeCardSummary,
+  computeMonthlyCategoryBreakdown,
+  computeRecurringBillsSummary,
   computeWeeklyMonth,
   computeYearSummary,
 } from '../core/budgetEngine';
@@ -12,17 +14,33 @@ import {
   deleteCushion,
   deleteExpense,
   deleteIncome,
+  deleteRecurringBill,
   deleteSavingsTransfer,
   ensureYear,
+  markRecurringBillPaid,
   saveCushion,
+  saveRecurringBill,
   setActiveYear,
   setCardBalance,
+  setKopilkaYieldApr,
   setYearShares,
+  toggleExpenseCategory,
+  unmarkRecurringBillPaid,
+  updateExpense,
+  updateIncome,
   updateMonth,
+  updateSavingsTransfer,
   updateStartingBalance,
   updateWeekManual,
 } from '../core/documentActions';
-import type { MonthPatch, WeekManualPatch } from '../core/documentActions';
+import type {
+  ExpensePatch,
+  IncomePatch,
+  MonthPatch,
+  SaveRecurringBillPayload,
+  SavingsTransferPatch,
+  WeekManualPatch,
+} from '../core/documentActions';
 import {
   createDemoDocument,
   createTemplateDocument,
@@ -127,10 +145,22 @@ export function useBudgetStore(
     );
   }, [doc, activePlan, summary, selectedMonthIndex]);
 
+  const categoryBreakdown = useMemo(() => {
+    if (!doc) return [];
+    return computeMonthlyCategoryBreakdown(doc.expenses, activeYear, selectedMonthIndex);
+  }, [doc, activeYear, selectedMonthIndex]);
+
+  const billsSummary = useMemo(() => {
+    if (!doc) {
+      return computeRecurringBillsSummary({}, activeYear, selectedMonthIndex);
+    }
+    return computeRecurringBillsSummary(doc.recurringBills ?? {}, activeYear, selectedMonthIndex);
+  }, [doc, activeYear, selectedMonthIndex]);
+
   const cardSummary = useMemo(() => {
     if (!doc || !weekly) return null;
-    return computeCardSummary(doc, weekly);
-  }, [doc, weekly]);
+    return computeCardSummary(doc, weekly, new Date(), billsSummary.unpaidTotal);
+  }, [doc, weekly, billsSummary.unpaidTotal]);
 
   const availableYears = useMemo(
     () => (doc ? Object.keys(doc.years).map(Number).sort((a, b) => a - b) : [2027]),
@@ -208,6 +238,44 @@ export function useBudgetStore(
       },
       deleteSavingsTransfer: (id: string) =>
         mutateDoc((prev) => deleteSavingsTransfer(prev, deviceId, id)),
+      updateExpense: (id: string, patch: ExpensePatch) => {
+        mutateDoc((prev) => updateExpense(prev, deviceId, id, patch));
+        showToast('Трата обновлена');
+      },
+      toggleExpenseCategory: (id: string) => {
+        mutateDoc((prev) => toggleExpenseCategory(prev, deviceId, id));
+        showToast('Категория переключена');
+      },
+      updateIncome: (id: string, patch: IncomePatch) => {
+        mutateDoc((prev) => updateIncome(prev, deviceId, id, patch));
+        showToast('Доход обновлён');
+      },
+      updateSavingsTransfer: (id: string, patch: SavingsTransferPatch) => {
+        mutateDoc((prev) => updateSavingsTransfer(prev, deviceId, id, patch));
+        showToast('Перевод обновлён');
+      },
+      setKopilkaYieldApr: (apr: number) =>
+        mutateDoc((prev) => setKopilkaYieldApr(prev, deviceId, activeYear, apr)),
+      saveRecurringBill: (payload: SaveRecurringBillPayload) => {
+        mutateDoc((prev) => saveRecurringBill(prev, deviceId, payload));
+        showToast(payload.id ? 'Платёж обновлён' : 'Платёж добавлен');
+      },
+      deleteRecurringBill: (id: string) => {
+        mutateDoc((prev) => deleteRecurringBill(prev, deviceId, id));
+        showToast('Платёж удалён');
+      },
+      markRecurringBillPaid: (billId: string) => {
+        mutateDoc((prev) =>
+          markRecurringBillPaid(prev, deviceId, billId, activeYear, selectedMonthIndex),
+        );
+        showToast('Отмечено оплаченным и добавлено в траты');
+      },
+      unmarkRecurringBillPaid: (billId: string) => {
+        mutateDoc((prev) =>
+          unmarkRecurringBillPaid(prev, deviceId, billId, activeYear, selectedMonthIndex),
+        );
+        showToast('Отметка оплаты снята');
+      },
       setCardBalance: (balance: number) => {
         mutateDoc((prev) => setCardBalance(prev, deviceId, balance));
         showToast('Баланс карты обновлён');
@@ -348,6 +416,8 @@ export function useBudgetStore(
     summary,
     weekly,
     cardSummary,
+    categoryBreakdown,
+    billsSummary,
     lastLocalEditAt,
     replaceDocFromRemote,
     actions,

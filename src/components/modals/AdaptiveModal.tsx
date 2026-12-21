@@ -1,4 +1,5 @@
 import React, { useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 
 interface AdaptiveModalProps {
@@ -25,7 +26,7 @@ export const AdaptiveModal: React.FC<AdaptiveModalProps> = ({
 
   if (!open) return null;
 
-  return (
+  return createPortal(
     <div
       className="modal-backdrop"
       onClick={(e) => {
@@ -50,6 +51,7 @@ export const AdaptiveModal: React.FC<AdaptiveModalProps> = ({
         </div>
         {children}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 };

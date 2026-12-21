@@ -11,14 +11,23 @@ import {
   TrendingUp,
   Wallet,
 } from 'lucide-react';
+import { CategoryBreakdownCard } from '../components/CategoryBreakdownCard';
 import { KopilkaChart } from '../components/KopilkaChart';
+import { RecurringBillsCard } from '../components/RecurringBillsCard';
 import { MonthSelect } from '../components/ui';
 import {
   MONTH_NAMES_RU,
   getYearTimeline,
   resolveDefaultWeekIndex,
 } from '../core/budgetEngine';
-import type { CardSummary, ComputedWeeklyMonth, YearlySummary } from '../core/budgetEngine';
+import type {
+  CardSummary,
+  CategoryBreakdownItem,
+  ComputedWeeklyMonth,
+  RecurringBillsSummary,
+  YearlySummary,
+} from '../core/budgetEngine';
+import type { SaveRecurringBillPayload } from '../core/documentActions';
 import { formatRub, formatSignedRub } from '../core/numbers';
 import type { WeekIndex } from '../core/types';
 
@@ -26,6 +35,8 @@ interface OverviewViewProps {
   summary: YearlySummary;
   weekly: ComputedWeeklyMonth;
   cardSummary: CardSummary;
+  categoryBreakdown: CategoryBreakdownItem[];
+  billsSummary: RecurringBillsSummary;
   selectedMonthIndex: number;
   onSelectMonth: (monthIndex: number) => void;
   onOpenAddTransaction: (mode: 'expense' | 'income' | 'savings', weekIndex?: WeekIndex) => void;
@@ -33,6 +44,10 @@ interface OverviewViewProps {
   onOpenCardBalance: () => void;
   onOpenActualBalance: () => void;
   onSwitchToCurrentYearWeekly: (currentYear: number) => void;
+  onSaveBill: (payload: SaveRecurringBillPayload) => void;
+  onDeleteBill: (id: string) => void;
+  onMarkBillPaid: (id: string) => void;
+  onUnmarkBillPaid: (id: string) => void;
   onLoadDemo: () => void;
   onImportExcelClick: () => void;
   onImportPdfClick: () => void;
@@ -42,6 +57,8 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
   summary,
   weekly,
   cardSummary,
+  categoryBreakdown,
+  billsSummary,
   selectedMonthIndex,
   onSelectMonth,
   onOpenAddTransaction,
@@ -49,6 +66,10 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
   onOpenCardBalance,
   onOpenActualBalance,
   onSwitchToCurrentYearWeekly,
+  onSaveBill,
+  onDeleteBill,
+  onMarkBillPaid,
+  onUnmarkBillPaid,
   onLoadDemo,
   onImportExcelClick,
   onImportPdfClick,
@@ -208,6 +229,33 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
             </button>
           </div>
 
+          {cardSummary.unpaidBillsTotal > 0 && cardSummary.freeAfterBills !== null && (
+            <div
+              className="row-between"
+              style={{
+                padding: '8px 11px',
+                borderRadius: 'var(--radius-control)',
+                background: 'var(--bg-subtle)',
+                fontSize: 12.5,
+              }}
+            >
+              <span className="muted">
+                Резерв под счета ({formatRub(cardSummary.unpaidBillsTotal)}):
+              </span>
+              <strong
+                className="num"
+                style={{
+                  color:
+                    cardSummary.freeAfterBills >= 0
+                      ? 'var(--status-success-fg)'
+                      : 'var(--status-danger-fg)',
+                }}
+              >
+                свободно {formatRub(cardSummary.freeAfterBills)}
+              </strong>
+            </div>
+          )}
+
           {cardSummary.estimatedBalance !== null &&
             cardSummary.diffVsMonthBudget !== null &&
             Math.abs(cardSummary.diffVsMonthBudget) >= 10 && (
@@ -299,6 +347,14 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
               <div className="num" style={{ fontWeight: 700, fontSize: 15 }}>
                 {formatRub(summary.finalForecastBalance, 2)}
               </div>
+              {summary.kopilkaYieldApr > 0 && (
+                <div
+                  className="num"
+                  style={{ fontSize: 11, color: 'var(--status-warn-fg)', fontWeight: 600 }}
+                >
+                  с {summary.kopilkaYieldApr}%: {formatRub(summary.finalForecastWithYield)}
+                </div>
+              )}
             </div>
             <div>
               <div style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>План за год</div>
@@ -353,15 +409,21 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
           {[
             {
               label: 'Осталось на Нужды',
-              val: formatRub(currentWeek.remainingNeeds),
-              sub: `из ${formatRub(currentWeek.needsLimit)}`,
-              danger: currentWeek.remainingNeeds < 0,
+              val: formatRub(currentWeek.effectiveRemainingNeeds),
+              sub:
+                currentWeek.carryoverNeeds !== 0
+                  ? `перенос ${formatSignedRub(currentWeek.carryoverNeeds)} · лимит ${formatRub(currentWeek.effectiveNeedsLimit)}`
+                  : `из ${formatRub(currentWeek.needsLimit)}`,
+              danger: currentWeek.effectiveRemainingNeeds < 0,
             },
             {
               label: 'Осталось на Желания',
-              val: formatRub(currentWeek.remainingWants),
-              sub: `из ${formatRub(currentWeek.wantsLimit)}`,
-              danger: currentWeek.remainingWants < 0,
+              val: formatRub(currentWeek.effectiveRemainingWants),
+              sub:
+                currentWeek.carryoverWants !== 0
+                  ? `перенос ${formatSignedRub(currentWeek.carryoverWants)} · лимит ${formatRub(currentWeek.effectiveWantsLimit)}`
+                  : `из ${formatRub(currentWeek.wantsLimit)}`,
+              danger: currentWeek.effectiveRemainingWants < 0,
             },
             {
               label: 'Поступления за неделю',
@@ -494,6 +556,17 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
         )}
       </div>
 
+      <RecurringBillsCard
+        monthIndex={selectedMonthIndex}
+        billsSummary={billsSummary}
+        onSaveBill={onSaveBill}
+        onDeleteBill={onDeleteBill}
+        onMarkPaid={onMarkBillPaid}
+        onUnmarkPaid={onUnmarkBillPaid}
+      />
+
+      <CategoryBreakdownCard monthIndex={selectedMonthIndex} items={categoryBreakdown} />
+
       <div className="card">
         <div className="row-between" style={{ marginBottom: 12 }}>
           <div className="row">
@@ -550,6 +623,11 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                 <span>Сейчас: {formatRub(c.current)}</span>
                 <span>{c.completed ? 'Цель закрыта' : `Осталось: ${formatRub(c.remaining)}`}</span>
               </div>
+              {!c.completed && c.projectedReachLabel && (
+                <div style={{ fontSize: 11.5, color: 'var(--accent)', fontWeight: 600 }}>
+                  Прогноз закрытия: {c.projectedReachLabel}
+                </div>
+              )}
             </div>
           ))}
         </div>
@@ -560,6 +638,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
           months={summary.months}
           cushions={summary.cushions}
           startingBalance={summary.startingBalance}
+          yieldApr={summary.kopilkaYieldApr}
         />
       </div>
     </div>

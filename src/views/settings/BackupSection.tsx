@@ -1,6 +1,7 @@
 import React, { useRef } from 'react';
 import {
   Cloud,
+  Copy,
   Download,
   FileSpreadsheet,
   FileText,
@@ -9,6 +10,7 @@ import {
   Upload,
 } from 'lucide-react';
 import { formatRub } from '../../core/numbers';
+import { buildQuickAddTemplateUrl } from '../../core/quickAddUrl';
 
 interface BackupSectionProps {
   currentBalance: number;
@@ -19,6 +21,7 @@ interface BackupSectionProps {
   onImportJsonBackup: (file: File) => void;
   onLoadDemo: () => void;
   onResetAll: () => void;
+  onCopyQuickAddUrl: (url: string) => void;
 }
 
 export const BackupSection: React.FC<BackupSectionProps> = ({
@@ -30,6 +33,7 @@ export const BackupSection: React.FC<BackupSectionProps> = ({
   onImportJsonBackup,
   onLoadDemo,
   onResetAll,
+  onCopyQuickAddUrl,
 }) => {
   const excelInputRef = useRef<HTMLInputElement>(null);
   const jsonInputRef = useRef<HTMLInputElement>(null);
@@ -105,6 +109,15 @@ export const BackupSection: React.FC<BackupSectionProps> = ({
             1. Открой сайт в <strong>Safari</strong>.<br />
             2. Нажми «Поделиться» → <strong>«На экран „Домой“»</strong>.<br />
             3. Запускай с иконки — работает на весь экран, оффлайн и в стиле Apple HIG.
+          </div>
+          <div style={{ marginTop: 6 }}>
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={() => onCopyQuickAddUrl(buildQuickAddTemplateUrl(window.location.href, 'expense'))}
+            >
+              <Copy size={13} /> Скопировать URL для «Команд» iOS
+            </button>
           </div>
         </div>
         <div className="card stack-sm" style={{ gap: 6 }}>

@@ -11,14 +11,19 @@ import {
   resolveDefaultWeekIndex,
 } from './calendar';
 import type { NextPaydayInfo, YearTimeline } from './calendar';
+import { getExpenseCategoryMeta } from './categories';
+import { getBillMonthKey } from './documentActions';
 import { createEmptyMonth } from './factories';
 import { round2 } from './numbers';
 import type {
   BudgetDocument,
   CardBalanceAnchor,
   CushionGoal,
+  ExpenseCategory,
   ExpenseEntry,
+  ExpenseSubcategory,
   IncomeEntry,
+  RecurringBill,
   SavingsTransferEntry,
   WeekIndex,
   YearPlan,
@@ -65,6 +70,7 @@ export interface ComputedMonth {
   salaryPaydayLabel: string;
   prevBaseline: number;
   forecastBalance: number;
+  forecastWithYield: number;
   actualBalance: number | null;
   monthlyGain: number;
   diffActualVsPlan: number;
@@ -78,6 +84,7 @@ export interface CushionStatus {
   remaining: number;
   percent: number;
   completed: boolean;
+  projectedReachLabel: string | null;
 }
 
 export interface YearlySummary {
@@ -86,6 +93,7 @@ export interface YearlySummary {
   needsShare: number;
   wantsShare: number;
   savingsShare: number;
+  kopilkaYieldApr: number;
   totalAdvance: number;
   totalSalary: number;
   totalExtra: number;
@@ -96,6 +104,8 @@ export interface YearlySummary {
   totalSaveFromAdvance: number;
   totalSaveFromSalary: number;
   finalForecastBalance: number;
+  finalForecastWithYield: number;
+  totalProjectedInterest: number;
   currentBalance: number;
   totalActualGain: number;
   totalDiffVsPlan: number;
@@ -122,6 +132,14 @@ export interface ComputedWeek {
   remainingNeeds: number;
   remainingWants: number;
   remainingTotal: number;
+  carryoverNeeds: number;
+  carryoverWants: number;
+  carryoverTotal: number;
+  effectiveNeedsLimit: number;
+  effectiveWantsLimit: number;
+  effectiveRemainingNeeds: number;
+  effectiveRemainingWants: number;
+  effectiveRemainingTotal: number;
   comment: string;
   entries: ExpenseEntry[];
   incomes: IncomeEntry[];
@@ -153,6 +171,36 @@ export interface CardSummary {
   dailySafeSpend: number | null;
   diffVsMonthBudget: number | null;
   realSpendableLimit: number | null;
+  unpaidBillsTotal: number;
+  freeAfterBills: number | null;
+}
+
+export interface CategoryBreakdownItem {
+  key: string;
+  subcategory?: ExpenseSubcategory;
+  category: ExpenseCategory;
+  label: string;
+  emoji: string;
+  total: number;
+  count: number;
+  sharePct: number;
+}
+
+export interface ComputedRecurringBill {
+  bill: RecurringBill;
+  dueDay: number;
+  isPaid: boolean;
+  paidExpenseId: string | null;
+}
+
+export interface RecurringBillsSummary {
+  monthKey: string;
+  items: ComputedRecurringBill[];
+  totalAmount: number;
+  paidTotal: number;
+  unpaidTotal: number;
+  paidCount: number;
+  allPaid: boolean;
 }
 
 export function getSavingsShare(needsShare: number, wantsShare: number): number {
@@ -169,6 +217,8 @@ export function computeYearSummary(
   const needsShare = plan.needsShare.value;
   const wantsShare = plan.wantsShare.value;
   const savingsShare = getSavingsShare(needsShare, wantsShare);
+  const kopilkaYieldApr = Math.max(0, Math.min(50, plan.kopilkaYieldApr?.value ?? 0));
+  const monthlyRate = kopilkaYieldApr / 100 / 12;
 
   const yearIncomes = Object.values(incomesRecord).filter(
     (inc) => !inc.deleted && inc.year === plan.year,
@@ -233,6 +283,16 @@ export function computeYearSummary(
           : months[i - 1].forecastBalance;
 
     const forecastBalance = round2(prevBaseline + savingsPlan);
+    const prevYieldBaseline =
+      i === 0
+        ? startingBalance
+        : months[i - 1].actualBalance !== null
+          ? (months[i - 1].actualBalance as number)
+          : months[i - 1].forecastWithYield;
+    const forecastWithYield =
+      monthlyRate === 0
+        ? forecastBalance
+        : round2(prevYieldBaseline + savingsPlan + (prevYieldBaseline + savingsPlan * 0.5) * monthlyRate);
     const hasActual = actualBalance !== null && Number.isFinite(actualBalance);
     const monthlyGain = hasActual ? round2((actualBalance as number) - prevBaseline) : 0;
     const diffActualVsPlan = hasActual ? round2(monthlyGain - savingsPlan) : 0;
@@ -284,6 +344,7 @@ export function computeYearSummary(
       salaryPaydayLabel: payoutCtx.salaryDateLabel,
       prevBaseline,
       forecastBalance,
+      forecastWithYield,
       actualBalance: hasActual ? (actualBalance as number) : null,
       monthlyGain,
       diffActualVsPlan,
@@ -298,17 +359,47 @@ export function computeYearSummary(
     .filter((c) => !c.deleted)
     .sort((a, b) => a.order - b.order);
 
+  const avgMonthlySavings = totalSavingsPlan / 12;
+  const finalForecastBalance = months[11]?.forecastBalance ?? startingBalance;
+  const finalForecastWithYield = months[11]?.forecastWithYield ?? startingBalance;
+  const totalProjectedInterest = round2(finalForecastWithYield - finalForecastBalance);
+
+  const resolveProjectedReachLabel = (target: number, completed: boolean): string | null => {
+    if (completed) return 'Выполнено';
+    const hit = months.find(
+      (m) => (kopilkaYieldApr > 0 ? m.forecastWithYield : m.forecastBalance) >= target,
+    );
+    if (hit) return `${hit.shortLabel} ${plan.year}`;
+
+    if (avgMonthlySavings <= 0 && monthlyRate === 0) return null;
+    let bal = kopilkaYieldApr > 0 ? finalForecastWithYield : finalForecastBalance;
+    for (let k = 1; k <= 60; k++) {
+      bal =
+        monthlyRate === 0
+          ? round2(bal + avgMonthlySavings)
+          : round2(bal + avgMonthlySavings + (bal + avgMonthlySavings * 0.5) * monthlyRate);
+      if (bal >= target) {
+        const y = plan.year + Math.floor((11 + k) / 12);
+        const mIdx = (11 + k) % 12;
+        return `${MONTH_SHORT_RU[mIdx]} ${y}`;
+      }
+    }
+    return null;
+  };
+
   const cushions: CushionStatus[] = activeCushions.map((goal) => {
     const target = Math.max(0, goal.target);
     const remaining = Math.max(0, round2(target - currentBalance));
     const percent =
       target > 0 ? Math.min(100, Math.max(0, round2((currentBalance / target) * 100))) : 100;
+    const completed = currentBalance >= target;
     return {
       goal,
       current: currentBalance,
       remaining,
       percent,
-      completed: currentBalance >= target,
+      completed,
+      projectedReachLabel: resolveProjectedReachLabel(target, completed),
     };
   });
 
@@ -318,6 +409,7 @@ export function computeYearSummary(
     needsShare,
     wantsShare,
     savingsShare,
+    kopilkaYieldApr,
     totalAdvance,
     totalSalary,
     totalExtra,
@@ -327,7 +419,9 @@ export function computeYearSummary(
     totalSavingsPlan,
     totalSaveFromAdvance,
     totalSaveFromSalary,
-    finalForecastBalance: months[11]?.forecastBalance ?? startingBalance,
+    finalForecastBalance,
+    finalForecastWithYield,
+    totalProjectedInterest,
     currentBalance,
     totalActualGain,
     totalDiffVsPlan,
@@ -368,6 +462,9 @@ export function computeWeeklyMonth(
 
   const weekRanges = getMonthWeekRanges(plan.year, monthIndex);
 
+  let carryNeeds = 0;
+  let carryWants = 0;
+
   const weeks: ComputedWeek[] = weekRanges.map((range) => {
     const weekIndex = range.weekIndex;
     let fundingSource: WeekFundingSource = 'equal';
@@ -375,6 +472,11 @@ export function computeWeeklyMonth(
     let wantsLimit = round2(computedMonth.wantsPlan / 4);
 
     if (isSplitByPayouts) {
+      if (weekIndex === 2) {
+        // Fresh Salary payout starts a new half-month pool
+        carryNeeds = 0;
+        carryWants = 0;
+      }
       if (weekIndex < 2) {
         fundingSource = 'advance';
         needsLimit = round2((firstHalfIncome * needsShare) / 2);
@@ -415,6 +517,18 @@ export function computeWeeklyMonth(
     const remainingWants = round2(wantsLimit - actualWants);
     const remainingTotal = round2(needsLimit + wantsLimit - (actualNeeds + actualWants));
 
+    const carryoverNeeds = carryNeeds;
+    const carryoverWants = carryWants;
+    const carryoverTotal = round2(carryoverNeeds + carryoverWants);
+    const effectiveNeedsLimit = round2(needsLimit + carryoverNeeds);
+    const effectiveWantsLimit = round2(wantsLimit + carryoverWants);
+    const effectiveRemainingNeeds = round2(effectiveNeedsLimit - actualNeeds);
+    const effectiveRemainingWants = round2(effectiveWantsLimit - actualWants);
+    const effectiveRemainingTotal = round2(effectiveRemainingNeeds + effectiveRemainingWants);
+
+    carryNeeds = effectiveRemainingNeeds;
+    carryWants = effectiveRemainingWants;
+
     return {
       weekIndex,
       label: range.label,
@@ -431,6 +545,14 @@ export function computeWeeklyMonth(
       remainingNeeds,
       remainingWants,
       remainingTotal,
+      carryoverNeeds,
+      carryoverWants,
+      carryoverTotal,
+      effectiveNeedsLimit,
+      effectiveWantsLimit,
+      effectiveRemainingNeeds,
+      effectiveRemainingWants,
+      effectiveRemainingTotal,
       comment,
       entries,
       incomes,
@@ -454,10 +576,97 @@ export function computeWeeklyMonth(
   };
 }
 
+export function computeMonthlyCategoryBreakdown(
+  expensesRecord: Record<string, ExpenseEntry>,
+  year: number,
+  monthIndex: number,
+): CategoryBreakdownItem[] {
+  const entries = Object.values(expensesRecord).filter(
+    (e) => !e.deleted && e.year === year && e.monthIndex === monthIndex,
+  );
+  const grandTotal = round2(entries.reduce((s, e) => s + e.amount, 0));
+  if (grandTotal <= 0) return [];
+
+  const buckets = new Map<string, CategoryBreakdownItem>();
+  for (const e of entries) {
+    const meta = getExpenseCategoryMeta(e.subcategory);
+    const key = e.subcategory ?? (e.category === 'needs' ? 'other_needs' : 'other_wants');
+    const existing = buckets.get(key);
+    if (existing) {
+      existing.total = round2(existing.total + e.amount);
+      existing.count++;
+    } else {
+      buckets.set(key, {
+        key,
+        subcategory: e.subcategory,
+        category: e.category,
+        label: meta?.label ?? (e.category === 'needs' ? 'Нужды' : 'Желания'),
+        emoji: meta?.emoji ?? (e.category === 'needs' ? '🧾' : '✨'),
+        total: round2(e.amount),
+        count: 1,
+        sharePct: 0,
+      });
+    }
+  }
+
+  return Array.from(buckets.values())
+    .map((item) => ({
+      ...item,
+      sharePct: round2((item.total / grandTotal) * 100),
+    }))
+    .sort((a, b) => b.total - a.total);
+}
+
+export function computeRecurringBillsSummary(
+  billsRecord: Record<string, RecurringBill> = {},
+  year: number,
+  monthIndex: number,
+): RecurringBillsSummary {
+  const monthKey = getBillMonthKey(year, monthIndex);
+  const maxDay = new Date(year, monthIndex + 1, 0).getDate();
+  const activeBills = Object.values(billsRecord)
+    .filter((b) => !b.deleted)
+    .sort((a, b) => a.dayOfMonth - b.dayOfMonth || a.title.localeCompare(b.title));
+
+  let totalAmount = 0;
+  let paidTotal = 0;
+  let unpaidTotal = 0;
+  let paidCount = 0;
+
+  const items: ComputedRecurringBill[] = activeBills.map((bill) => {
+    const paidExpenseId = bill.paidMonths[monthKey] ?? null;
+    const isPaid = Boolean(paidExpenseId);
+    totalAmount = round2(totalAmount + bill.amount);
+    if (isPaid) {
+      paidTotal = round2(paidTotal + bill.amount);
+      paidCount++;
+    } else {
+      unpaidTotal = round2(unpaidTotal + bill.amount);
+    }
+    return {
+      bill,
+      dueDay: Math.min(bill.dayOfMonth, maxDay),
+      isPaid,
+      paidExpenseId,
+    };
+  });
+
+  return {
+    monthKey,
+    items,
+    totalAmount,
+    paidTotal,
+    unpaidTotal,
+    paidCount,
+    allPaid: items.length > 0 && unpaidTotal === 0,
+  };
+}
+
 export function computeCardSummary(
   doc: BudgetDocument,
   weekly: ComputedWeeklyMonth,
   now = new Date(),
+  unpaidBillsTotal = 0,
 ): CardSummary {
   const anchor = doc.cardBalance?.value ?? null;
   const nextPayday = getNextPayday(now);
@@ -473,6 +682,8 @@ export function computeCardSummary(
       dailySafeSpend: null,
       diffVsMonthBudget: null,
       realSpendableLimit: null,
+      unpaidBillsTotal: round2(unpaidBillsTotal),
+      freeAfterBills: null,
     };
   }
 
@@ -501,6 +712,7 @@ export function computeCardSummary(
   const dailySafeSpend = estimatedBalance > 0 ? round2(estimatedBalance / days) : 0;
   const diffVsMonthBudget = round2(estimatedBalance - weekly.remainingTotal);
   const realSpendableLimit = round2(Math.min(estimatedBalance, weekly.remainingTotal));
+  const freeAfterBills = round2(estimatedBalance - unpaidBillsTotal);
 
   return {
     anchor,
@@ -512,5 +724,7 @@ export function computeCardSummary(
     dailySafeSpend,
     diffVsMonthBudget,
     realSpendableLimit,
+    unpaidBillsTotal: round2(unpaidBillsTotal),
+    freeAfterBills,
   };
 }
