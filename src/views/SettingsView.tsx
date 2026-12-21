@@ -5,6 +5,7 @@ import { AppearanceSection } from './settings/AppearanceSection';
 import { BackupSection } from './settings/BackupSection';
 import { BudgetParamsSection } from './settings/BudgetParamsSection';
 import { CushionsSection } from './settings/CushionsSection';
+import { NativeIntegrationsSection } from './settings/NativeIntegrationsSection';
 import { SyncSection } from './settings/SyncSection';
 
 interface SettingsViewProps {
@@ -36,6 +37,13 @@ interface SettingsViewProps {
   onLoadDemo: () => void;
   onResetAll: () => void;
   onCopyQuickAddUrl: (url: string) => void;
+  biometricSupported: boolean;
+  biometricEnabled: boolean;
+  privacyMode: boolean;
+  onToggleBiometric: () => void;
+  onTogglePrivacy: () => void;
+  onExportCalendarIcs: () => void;
+  onCopyScriptableWidget: () => void;
 }
 
 export const SettingsView: React.FC<SettingsViewProps> = (props) => (
@@ -57,6 +65,16 @@ export const SettingsView: React.FC<SettingsViewProps> = (props) => (
       summary={props.summary}
       onSaveCushion={props.onSaveCushion}
       onDeleteCushion={props.onDeleteCushion}
+    />
+
+    <NativeIntegrationsSection
+      biometricSupported={props.biometricSupported}
+      biometricEnabled={props.biometricEnabled}
+      privacyMode={props.privacyMode}
+      onToggleBiometric={props.onToggleBiometric}
+      onTogglePrivacy={props.onTogglePrivacy}
+      onExportCalendarIcs={props.onExportCalendarIcs}
+      onCopyScriptableWidget={props.onCopyScriptableWidget}
     />
 
     <SyncSection

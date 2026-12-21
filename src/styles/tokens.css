@@ -334,3 +334,14 @@ button {
   border-radius: var(--radius-card);
   border: 1px solid var(--border-subtle);
 }
+
+/* Privacy Mode: blur monetary values in public */
+[data-privacy='true'] .num {
+  filter: blur(6px);
+  user-select: none;
+  transition: filter var(--transition-fast);
+}
+
+[data-privacy='true'] .privacy-exempt {
+  filter: none;
+}

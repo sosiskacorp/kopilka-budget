@@ -20,6 +20,7 @@ export interface SyncTransport {
     config: SyncConfig,
     envelope: EncryptedEnvelope,
     fetchImpl: typeof fetch,
+    extraFiles?: Record<string, string>,
   ): Promise<{ gistId?: string }>;
 }
 
@@ -103,10 +104,19 @@ export const gistTransport: SyncTransport = {
     return parsed;
   },
 
-  async push(config, envelope, fetchImpl) {
+  async push(config, envelope, fetchImpl, extraFiles) {
     const token = config.gistToken?.trim();
     if (!token) throw new Error('Укажите ключ GitHub (с правом gist)');
     const gistId = config.gistId?.trim();
+
+    const files: Record<string, { content: string }> = {
+      [GIST_FILENAME]: { content: JSON.stringify(envelope) },
+    };
+    if (extraFiles) {
+      for (const [name, content] of Object.entries(extraFiles)) {
+        files[name] = { content };
+      }
+    }
 
     if (!gistId) {
       const res = await fetchImpl('https://api.github.com/gists', {
@@ -115,7 +125,7 @@ export const gistTransport: SyncTransport = {
         body: JSON.stringify({
           description: 'Копилка 50/30/20 — зашифрованная синхронизация',
           public: false,
-          files: { [GIST_FILENAME]: { content: JSON.stringify(envelope) } },
+          files,
         }),
       });
       if (!res.ok) {
@@ -129,9 +139,7 @@ export const gistTransport: SyncTransport = {
     const res = await fetchImpl(`https://api.github.com/gists/${encodeURIComponent(gistId)}`, {
       method: 'PATCH',
       headers: gistHeaders(token, true),
-      body: JSON.stringify({
-        files: { [GIST_FILENAME]: { content: JSON.stringify(envelope) } },
-      }),
+      body: JSON.stringify({ files }),
     });
     if (!res.ok) throw new Error(`Ошибка записи в Gist (${res.status})`);
     return { gistId };
@@ -147,6 +155,7 @@ export async function runEncryptedSync(
   config: SyncConfig,
   transport: SyncTransport,
   fetchImpl: typeof fetch = fetch,
+  extraFiles?: Record<string, string>,
 ): Promise<SyncResult> {
   const passphrase = config.passphrase?.trim();
   if (!passphrase) throw new Error('Отсутствует ключ шифрования (E2E)');
@@ -168,7 +177,7 @@ export async function runEncryptedSync(
   let gistId = config.gistId;
   if (needsPush) {
     const outEnvelope = await encryptPayload(mergedDoc, passphrase);
-    const pushMeta = await transport.push(config, outEnvelope, fetchImpl);
+    const pushMeta = await transport.push(config, outEnvelope, fetchImpl, extraFiles);
     gistId = pushMeta.gistId ?? gistId;
   }
 
@@ -185,16 +194,18 @@ export function syncWithGist(
   localDoc: BudgetDocument,
   config: SyncConfig,
   fetchImpl: typeof fetch = fetch,
+  extraFiles?: Record<string, string>,
 ): Promise<SyncResult> {
-  return runEncryptedSync(localDoc, config, gistTransport, fetchImpl);
+  return runEncryptedSync(localDoc, config, gistTransport, fetchImpl, extraFiles);
 }
 
 export async function syncNow(
   localDoc: BudgetDocument,
   config: SyncConfig,
   fetchImpl: typeof fetch = fetch,
+  extraFiles?: Record<string, string>,
 ): Promise<SyncResult> {
   const transport = SYNC_TRANSPORTS[config.provider];
   if (!transport) throw new Error('Синхронизация не настроена');
-  return runEncryptedSync(localDoc, config, transport, fetchImpl);
+  return runEncryptedSync(localDoc, config, transport, fetchImpl, extraFiles);
 }

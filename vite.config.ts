@@ -35,6 +35,46 @@ export default defineConfig({
             purpose: 'any maskable',
           },
         ],
+        shortcuts: [
+          {
+            name: 'Записать трату',
+            short_name: 'Трата',
+            description: 'Быстро внести расход',
+            url: './?add=expense',
+            icons: [{ src: 'pwa-192x192.png', sizes: '192x192' }],
+          },
+          {
+            name: 'Записать доход',
+            short_name: 'Доход',
+            description: 'Внести перевод или пополнение',
+            url: './?add=income',
+            icons: [{ src: 'pwa-192x192.png', sizes: '192x192' }],
+          },
+          {
+            name: 'В Инвесткопилку',
+            short_name: 'Копилка',
+            description: 'Перевод в Инвесткопилку',
+            url: './?add=savings',
+            icons: [{ src: 'pwa-192x192.png', sizes: '192x192' }],
+          },
+          {
+            name: 'Импорт PDF Т-Банка',
+            short_name: 'Импорт PDF',
+            description: 'Загрузить справку о движении средств',
+            url: './?action=import-pdf',
+            icons: [{ src: 'pwa-192x192.png', sizes: '192x192' }],
+          },
+        ],
+        file_handlers: [
+          {
+            action: './',
+            accept: {
+              'application/pdf': ['.pdf'],
+              'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': ['.xlsx'],
+              'application/json': ['.json'],
+            },
+          },
+        ],
       },
       workbox: {
         globPatterns: ['**/*.{js,mjs,css,html,ico,png,svg,woff2}'],

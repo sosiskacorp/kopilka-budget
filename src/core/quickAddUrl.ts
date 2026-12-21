@@ -46,6 +46,21 @@ export function parseQuickAddParams(search: string): QuickAddIntent | null {
   };
 }
 
+export type LaunchAction = 'import-pdf' | 'import-xlsx' | 'import-json';
+
+/**
+ * Parses PWA Jump List / action launch parameters (?action=import-pdf).
+ */
+export function parseLaunchAction(search: string): LaunchAction | null {
+  if (!search) return null;
+  const params = new URLSearchParams(search.startsWith('?') ? search : `?${search}`);
+  const action = params.get('action')?.trim().toLowerCase();
+  if (action === 'import-pdf' || action === 'import-xlsx' || action === 'import-json') {
+    return action;
+  }
+  return null;
+}
+
 /**
  * Builds a clean template URL suitable for iOS Shortcuts ("Открыть URL").
  */

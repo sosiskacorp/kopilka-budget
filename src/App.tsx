@@ -1,6 +1,7 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppShell } from './components/AppShell';
 import type { TabId } from './components/AppShell';
+import { LockScreenOverlay } from './components/LockScreenOverlay';
 import { ActualBalanceModal } from './components/modals/ActualBalanceModal';
 import { AddTransactionModal } from './components/modals/AddTransactionModal';
 import type {
@@ -10,13 +11,23 @@ import type {
 import { CardBalanceModal } from './components/modals/CardBalanceModal';
 import { BankStatementImportModal } from './components/modals/BankStatementImportModal';
 import { PairingQrModal } from './components/modals/PairingQrModal';
+import {
+  clearBiometricConfig,
+  isBiometricSupported,
+  loadBiometricConfig,
+  registerBiometricCredential,
+  saveBiometricConfig,
+  type BiometricConfig,
+} from './core/biometricLock';
 import { getYearTimeline, resolveDefaultMonthIndex, resolveDefaultWeekIndex } from './core/budgetEngine';
 import { extractPdfPagesText } from './core/pdfTextExtractor';
-import { parseQuickAddParams } from './core/quickAddUrl';
+import { parseLaunchAction, parseQuickAddParams } from './core/quickAddUrl';
+import { buildWidgetSummaryPayload, generateScriptableWidgetCode } from './core/scriptableWidget';
 import { encodePairingUrl } from './core/syncAdapters';
 import { parseTbankStatementText, type ParsedBankStatement } from './core/tbankParser';
 import type { ExpenseCategory, WeekIndex } from './core/types';
 import { useBudgetStore } from './hooks/useBudgetStore';
+import { useNativeIntegrations } from './hooks/useNativeIntegrations';
 import { usePlatformTheme } from './hooks/usePlatformTheme';
 import { useSync } from './hooks/useSync';
 import { OverviewView } from './views/OverviewView';
@@ -45,9 +56,21 @@ export const App: React.FC = () => {
   const [pdfParsing, setPdfParsing] = useState(false);
   const [pdfError, setPdfError] = useState<string | null>(null);
   const [parsedStatement, setParsedStatement] = useState<ParsedBankStatement | null>(null);
+  const [biometricConfig, setBiometricConfig] = useState<BiometricConfig>(() =>
+    loadBiometricConfig(),
+  );
+  const [biometricSupported, setBiometricSupported] = useState(false);
+  const [isLocked, setIsLocked] = useState<boolean>(() => {
+    const cfg = loadBiometricConfig();
+    return Boolean(cfg.enabled && cfg.credentialId);
+  });
   const [toast, setToast] = useState<string | null>(null);
   const quickExcelRef = useRef<HTMLInputElement>(null);
   const pdfInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    void isBiometricSupported().then(setBiometricSupported);
+  }, []);
 
   const showToast = useCallback((msg: string) => {
     setToast(msg);
@@ -148,6 +171,11 @@ export const App: React.FC = () => {
     setTxModalOpen(true);
   }, [doc, actions]);
 
+  const widgetSummaryJson = useMemo(() => {
+    if (!summary || !cardSummary) return undefined;
+    return JSON.stringify(buildWidgetSummaryPayload(summary, cardSummary, billsSummary));
+  }, [summary, cardSummary, billsSummary]);
+
   const {
     syncConfig,
     isSyncing,
@@ -157,7 +185,54 @@ export const App: React.FC = () => {
     connectWithPairingCode,
     disconnectSync,
     syncNow,
-  } = useSync(doc, isOnline, lastLocalEditAt, replaceDocFromRemote, showToast);
+  } = useSync(doc, isOnline, lastLocalEditAt, replaceDocFromRemote, showToast, widgetSummaryJson);
+
+  const unpaidBillsCount = billsSummary.items.filter((i) => !i.isPaid).length;
+
+  const openQuickTxFromShortcut = useCallback((mode: TransactionMode) => {
+    setEditingTx(null);
+    setTxModalMode(mode);
+    setTxModalWeek(undefined);
+    setTxModalAmount(undefined);
+    setTxModalTitle(undefined);
+    setTxModalCategory(undefined);
+    setTxModalOpen(true);
+  }, []);
+
+  const handleFileFromOs = useCallback(
+    (file: File) => {
+      const lower = file.name.toLowerCase();
+      if (lower.endsWith('.pdf')) {
+        void handlePickPdfFile(file);
+      } else if (lower.endsWith('.xlsx') || lower.endsWith('.xls')) {
+        void actions.importExcelFile(file);
+      } else if (lower.endsWith('.json')) {
+        void actions.importJsonBackup(file);
+      }
+    },
+    [handlePickPdfFile, actions],
+  );
+
+  const { privacyMode, togglePrivacyMode } = useNativeIntegrations({
+    unpaidBillsCount,
+    onQuickExpense: useCallback(() => openQuickTxFromShortcut('expense'), [openQuickTxFromShortcut]),
+    onQuickIncome: useCallback(() => openQuickTxFromShortcut('income'), [openQuickTxFromShortcut]),
+    onFileFromOs: handleFileFromOs,
+  });
+
+  // Process PWA Jump List action (?action=import-pdf / import-xlsx / import-json)
+  useEffect(() => {
+    if (!doc) return;
+    const action = parseLaunchAction(window.location.search);
+    if (!action) return;
+    const cleanUrl = window.location.pathname + window.location.hash;
+    window.history.replaceState({}, '', cleanUrl);
+    if (action === 'import-pdf') {
+      setTimeout(() => pdfInputRef.current?.click(), 100);
+    } else if (action === 'import-xlsx') {
+      setTimeout(() => quickExcelRef.current?.click(), 100);
+    }
+  }, [doc]);
 
   if (!doc || !summary || !weekly || !cardSummary) {
     return (
@@ -183,16 +258,64 @@ export const App: React.FC = () => {
     setTxModalOpen(true);
   };
 
-  const handleCopyQuickAddUrl = (url: string) => {
+  const handleCopyText = (text: string, successMsg: string) => {
     if (navigator.clipboard?.writeText) {
-      void navigator.clipboard.writeText(url).then(
-        () => showToast('URL для «Команд» iOS скопирован'),
-        () => showToast(url),
+      void navigator.clipboard.writeText(text).then(
+        () => showToast(successMsg),
+        () => showToast('Не удалось скопировать в буфер обмена'),
       );
     } else {
-      showToast(url);
+      showToast('Буфер обмена недоступен');
     }
   };
+
+  const handleCopyQuickAddUrl = (url: string) => {
+    handleCopyText(url, 'URL для «Команд» iOS скопирован');
+  };
+
+  const handleCopyScriptableWidget = () => {
+    const code = generateScriptableWidgetCode({
+      gistId: syncConfig.gistId,
+      gistToken: syncConfig.gistToken,
+      appUrl: window.location.href,
+    });
+    handleCopyText(code, 'Скрипт виджета Scriptable скопирован');
+  };
+
+  const handleToggleBiometric = async () => {
+    if (biometricConfig.enabled) {
+      clearBiometricConfig();
+      setBiometricConfig({ enabled: false });
+      setIsLocked(false);
+      showToast('Биометрическая блокировка отключена');
+      return;
+    }
+    try {
+      const credentialId = await registerBiometricCredential();
+      const next: BiometricConfig = { enabled: true, credentialId };
+      saveBiometricConfig(next);
+      setBiometricConfig(next);
+      showToast('Face ID / Windows Hello включён!');
+    } catch {
+      showToast('Не удалось включить биометрию');
+    }
+  };
+
+  if (isLocked && biometricConfig.enabled && biometricConfig.credentialId) {
+    return (
+      <LockScreenOverlay
+        credentialId={biometricConfig.credentialId}
+        platform={resolvedPlatform}
+        onUnlock={() => setIsLocked(false)}
+        onDisableFallback={() => {
+          clearBiometricConfig();
+          setBiometricConfig({ enabled: false });
+          setIsLocked(false);
+          showToast('Биометрия сброшена');
+        }}
+      />
+    );
+  }
 
   const timeline = getYearTimeline(activeYear);
   const defaultActualMonthIndex = timeline.phase === 'before' ? -1 : selectedMonthIndex;
@@ -240,6 +363,10 @@ export const App: React.FC = () => {
         onOpenCardBalance={() => setCardModalOpen(true)}
         onOpenActualBalance={() => setActualModalOpen(true)}
         onOpenAddTransaction={(mode) => openTransaction(mode)}
+        privacyMode={privacyMode}
+        onTogglePrivacy={togglePrivacyMode}
+        biometricEnabled={biometricConfig.enabled}
+        onLockNow={() => setIsLocked(true)}
       >
         {activeTab === 'overview' && (
           <OverviewView
@@ -323,6 +450,13 @@ export const App: React.FC = () => {
             onLoadDemo={actions.loadDemo}
             onResetAll={actions.resetAll}
             onCopyQuickAddUrl={handleCopyQuickAddUrl}
+            biometricSupported={biometricSupported}
+            biometricEnabled={biometricConfig.enabled}
+            privacyMode={privacyMode}
+            onToggleBiometric={() => void handleToggleBiometric()}
+            onTogglePrivacy={togglePrivacyMode}
+            onExportCalendarIcs={actions.exportCalendarIcs}
+            onCopyScriptableWidget={handleCopyScriptableWidget}
           />
         )}
       </AppShell>

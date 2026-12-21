@@ -16,6 +16,7 @@ export function useSync(
   lastLocalEditAt: number,
   onMergedDoc: (merged: BudgetDocument) => void,
   showToast: (msg: string) => void,
+  widgetSummaryJson?: string,
 ) {
   const [syncConfig, setSyncConfig] = useState<SyncConfig>({ provider: 'none' });
   const [configLoaded, setConfigLoaded] = useState(false);
@@ -24,6 +25,9 @@ export function useSync(
 
   const docRef = useRef(doc);
   docRef.current = doc;
+
+  const widgetJsonRef = useRef(widgetSummaryJson);
+  widgetJsonRef.current = widgetSummaryJson;
 
   const configRef = useRef(syncConfig);
   configRef.current = syncConfig;
@@ -54,7 +58,10 @@ export function useSync(
       setSyncError(null);
 
       try {
-        const res = await executeSync(currentDoc, cfg);
+        const extraFiles = widgetJsonRef.current
+          ? { 'kopilka-widget.json': widgetJsonRef.current }
+          : undefined;
+        const res = await executeSync(currentDoc, cfg, fetch, extraFiles);
         onMergedDoc(res.mergedDoc);
 
         const nextConfig: SyncConfig = {

@@ -47,7 +47,8 @@ import {
   createYearPlan,
   normalizeDocument,
 } from '../core/factories';
-import { downloadBlob } from '../core/fileUtils';
+import { generateBudgetIcs } from '../core/calendarExport';
+import { saveBlobToDisk, shareOrDownloadBlob } from '../core/fileUtils';
 import { mergeDocuments } from '../core/merge';
 import {
   getOrCreateDeviceId,
@@ -321,12 +322,35 @@ export function useBudgetStore(
       exportExcel: () => {
         if (!doc) return;
         const bytes = exportToWorkbook(doc, activeYear, selectedMonthIndex);
-        downloadBlob(
+        void saveBlobToDisk(
           bytes,
           `Бюджет_${activeYear}_Инвесткопилка.xlsx`,
           'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-        );
-        showToast('Файл Excel (.xlsx) сохранён');
+          '.xlsx',
+          'Таблица Excel (.xlsx)',
+        ).then((mode) => {
+          showToast(
+            mode === 'shared'
+              ? 'Файл Excel передан в «Поделиться»'
+              : 'Файл Excel (.xlsx) сохранён',
+          );
+        });
+      },
+      exportCalendarIcs: () => {
+        if (!doc) return;
+        const ics = generateBudgetIcs(activeYear, Object.values(doc.recurringBills ?? {}));
+        void shareOrDownloadBlob(
+          ics,
+          `kopilka-paydays-${activeYear}.ics`,
+          'text/calendar;charset=utf-8',
+          `Календарь Копилки ${activeYear}`,
+        ).then((mode) => {
+          showToast(
+            mode === 'shared'
+              ? 'Календарь передан в «Поделиться»'
+              : 'Календарь (.ics) сохранён — откройте для импорта',
+          );
+        });
       },
       importExcelFile: async (file: File) => {
         if (!doc) return;
@@ -349,12 +373,13 @@ export function useBudgetStore(
       },
       exportJsonBackup: () => {
         if (!doc) return;
-        downloadBlob(
+        void saveBlobToDisk(
           JSON.stringify(doc, null, 2),
           `kopilka-backup-${activeYear}.json`,
           'application/json',
-        );
-        showToast('Резервная копия JSON сохранена');
+          '.json',
+          'Резервная копия JSON',
+        ).then(() => showToast('Резервная копия JSON сохранена'));
       },
       importJsonBackup: async (file: File) => {
         if (!doc) return;

@@ -4,8 +4,11 @@ import {
   CalendarRange,
   Check,
   CreditCard,
+  Eye,
+  EyeOff,
   FileSpreadsheet,
   LayoutDashboard,
+  Lock,
   Plus,
   RefreshCw,
   Settings,
@@ -109,6 +112,10 @@ interface AppShellProps {
   onOpenCardBalance: () => void;
   onOpenActualBalance: () => void;
   onOpenAddTransaction: (mode: 'expense' | 'income') => void;
+  privacyMode: boolean;
+  onTogglePrivacy: () => void;
+  biometricEnabled: boolean;
+  onLockNow: () => void;
   children: React.ReactNode;
 }
 
@@ -140,6 +147,24 @@ export const AppShell: React.FC<AppShellProps> = (props) => {
               {syncPill}
             </div>
             <div className="row" style={{ gap: 6 }}>
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                aria-label={props.privacyMode ? 'Показать суммы' : 'Скрыть суммы'}
+                onClick={props.onTogglePrivacy}
+              >
+                {props.privacyMode ? <Eye size={14} /> : <EyeOff size={14} />}
+              </button>
+              {props.biometricEnabled && (
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  aria-label="Заблокировать"
+                  onClick={props.onLockNow}
+                >
+                  <Lock size={14} />
+                </button>
+              )}
               <button
                 type="button"
                 className="btn btn-secondary btn-sm"
@@ -180,6 +205,9 @@ export const AppShell: React.FC<AppShellProps> = (props) => {
 
   return (
     <div className="win-shell">
+      <div className="win-wco-bar" aria-hidden="true">
+        Копилка 50/30/20 · Бюджет {props.activeYear}
+      </div>
       <aside className="win-nav" aria-label="Боковая панель">
         <div className="win-brand">
           <div
@@ -263,6 +291,26 @@ export const AppShell: React.FC<AppShellProps> = (props) => {
           </div>
 
           <div className="row">
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              aria-label={props.privacyMode ? 'Показать суммы' : 'Скрыть суммы'}
+              title="Скрыть или показать суммы (Alt+H)"
+              onClick={props.onTogglePrivacy}
+            >
+              {props.privacyMode ? <Eye size={14} /> : <EyeOff size={14} />}
+            </button>
+            {props.biometricEnabled && (
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                aria-label="Заблокировать"
+                title="Заблокировать Копилку"
+                onClick={props.onLockNow}
+              >
+                <Lock size={14} />
+              </button>
+            )}
             <button type="button" className="btn btn-secondary btn-sm" onClick={props.onExportExcel}>
               <FileSpreadsheet size={14} /> Экспорт .xlsx
             </button>

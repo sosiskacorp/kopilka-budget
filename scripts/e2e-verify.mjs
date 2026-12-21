@@ -186,12 +186,24 @@ async function run() {
     await page.getByLabel('Активный год').selectOption('2027');
     await page.waitForTimeout(150);
 
-    // Switch to Dark mode in Settings & verify PDF import button
+    // Switch to Dark mode in Settings & verify PDF import button + Native Integrations
     await page.getByRole('button', { name: 'Настройки' }).click();
     assert.ok(
       await page.getByRole('button', { name: 'Импорт выписки Т-Банка (PDF)' }).isVisible(),
       'Settings must expose T-Bank PDF import button',
     );
+    assert.ok(
+      await page.getByRole('button', { name: 'Экспорт выплат и счетов (.ics)' }).isVisible(),
+      'Settings must expose Apple/Windows .ics calendar export',
+    );
+    assert.ok(
+      await page.getByRole('button', { name: 'Скопировать скрипт виджета iPhone' }).isVisible(),
+      'Settings must expose Scriptable iPhone widget generator',
+    );
+    await page.getByRole('button', { name: 'Скрыть суммы' }).first().click();
+    assert.equal(await page.getAttribute('html', 'data-privacy'), 'true');
+    await page.getByRole('button', { name: 'Показать суммы' }).first().click();
+    assert.equal(await page.getAttribute('html', 'data-privacy'), 'false');
     await page.getByRole('button', { name: 'Тёмная' }).click();
     assert.equal(await page.getAttribute('html', 'data-theme'), 'dark');
 
