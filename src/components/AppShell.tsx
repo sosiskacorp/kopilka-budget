@@ -56,7 +56,7 @@ const SyncStatusPill: React.FC<SyncStatusProps> = ({
 
   let pillClass = 'pill-success';
   let label = lastSyncedAt
-    ? `Синк ${new Date(lastSyncedAt).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })}`
+    ? new Date(lastSyncedAt).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })
     : 'Автосинк';
   let icon: React.ReactNode = <Check size={12} />;
 
@@ -137,8 +137,8 @@ export const AppShell: React.FC<AppShellProps> = (props) => {
       <div className="ios-shell">
         <header className="ios-navbar">
           <div className="ios-navbar-top">
-            <div className="row" style={{ gap: 6 }}>
-              <span className="pill pill-accent">{props.activeYear}</span>
+            <div className="row" style={{ gap: 6, flexWrap: 'nowrap', minWidth: 0 }}>
+              <span className="pill pill-accent privacy-exempt">{props.activeYear}</span>
               {!props.isOnline && !props.canSync && (
                 <span className="pill pill-warn">
                   <WifiOff size={12} /> Оффлайн
@@ -146,35 +146,29 @@ export const AppShell: React.FC<AppShellProps> = (props) => {
               )}
               {syncPill}
             </div>
-            <div className="row" style={{ gap: 6 }}>
+            <div className="row" style={{ gap: 6, flexWrap: 'nowrap', flexShrink: 0 }}>
               <button
                 type="button"
-                className="btn btn-ghost btn-sm"
+                className="btn btn-ghost ios-icon-btn"
                 aria-label={props.privacyMode ? 'Показать суммы' : 'Скрыть суммы'}
                 onClick={props.onTogglePrivacy}
               >
-                {props.privacyMode ? <Eye size={14} /> : <EyeOff size={14} />}
+                {props.privacyMode ? <Eye size={16} /> : <EyeOff size={16} />}
               </button>
               {props.biometricEnabled && (
                 <button
                   type="button"
-                  className="btn btn-ghost btn-sm"
+                  className="btn btn-ghost ios-icon-btn"
                   aria-label="Заблокировать"
                   onClick={props.onLockNow}
                 >
-                  <Lock size={14} />
+                  <Lock size={15} />
                 </button>
               )}
               <button
                 type="button"
-                className="btn btn-secondary btn-sm"
-                onClick={() => props.onOpenAddTransaction('income')}
-              >
-                <ArrowDownLeft size={14} /> Доход
-              </button>
-              <button
-                type="button"
                 className="btn btn-primary btn-sm"
+                style={{ flexShrink: 0, whiteSpace: 'nowrap' }}
                 onClick={() => props.onOpenAddTransaction('expense')}
               >
                 <Plus size={14} /> Трата

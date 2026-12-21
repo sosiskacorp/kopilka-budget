@@ -52,6 +52,7 @@ async function run() {
     await page.goto(URL, { waitUntil: 'networkidle' });
     const platform = await page.getAttribute('html', 'data-platform');
     assert.equal(platform, 'windows', 'Desktop should default to Fluent 2 windows platform');
+    await page.getByRole('button', { name: 'Импорт PDF Т-Банка' }).waitFor({ state: 'visible', timeout: 5000 });
     assert.ok(
       await page.getByRole('button', { name: 'Импорт PDF Т-Банка' }).isVisible(),
       'First-start banner must expose T-Bank PDF import button',
@@ -196,10 +197,6 @@ async function run() {
       await page.getByRole('button', { name: 'Экспорт выплат и счетов (.ics)' }).isVisible(),
       'Settings must expose Apple/Windows .ics calendar export',
     );
-    assert.ok(
-      await page.getByRole('button', { name: 'Скопировать скрипт виджета iPhone' }).isVisible(),
-      'Settings must expose Scriptable iPhone widget generator',
-    );
     await page.getByRole('button', { name: 'Скрыть суммы' }).first().click();
     assert.equal(await page.getAttribute('html', 'data-privacy'), 'true');
     await page.getByRole('button', { name: 'Показать суммы' }).first().click();
@@ -245,6 +242,12 @@ async function run() {
 
     const tabBarVisible = await iosPage.locator('.ios-tabbar').isVisible();
     assert.ok(tabBarVisible, 'iOS bottom Tab Bar must be visible');
+
+    const navbarTopHeight = await iosPage.locator('.ios-navbar-top').evaluate((el) => el.getBoundingClientRect().height);
+    assert.ok(
+      navbarTopHeight <= 46,
+      `iOS top navbar must stay on a single row (got ${navbarTopHeight}px)`,
+    );
 
     // Add an expense with a long realistic bank title to stress-test row wrapping
     await iosPage.locator('.ios-tabbar').getByRole('button', { name: 'Недели' }).click();

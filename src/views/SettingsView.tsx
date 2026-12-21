@@ -43,7 +43,6 @@ interface SettingsViewProps {
   onToggleBiometric: () => void;
   onTogglePrivacy: () => void;
   onExportCalendarIcs: () => void;
-  onCopyScriptableWidget: () => void;
 }
 
 export const SettingsView: React.FC<SettingsViewProps> = (props) => (
@@ -74,7 +73,6 @@ export const SettingsView: React.FC<SettingsViewProps> = (props) => (
       onToggleBiometric={props.onToggleBiometric}
       onTogglePrivacy={props.onTogglePrivacy}
       onExportCalendarIcs={props.onExportCalendarIcs}
-      onCopyScriptableWidget={props.onCopyScriptableWidget}
     />
 
     <SyncSection

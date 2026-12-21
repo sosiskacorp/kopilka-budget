@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AppShell } from './components/AppShell';
 import type { TabId } from './components/AppShell';
 import { LockScreenOverlay } from './components/LockScreenOverlay';
@@ -22,7 +22,6 @@ import {
 import { getYearTimeline, resolveDefaultMonthIndex, resolveDefaultWeekIndex } from './core/budgetEngine';
 import { extractPdfPagesText } from './core/pdfTextExtractor';
 import { parseLaunchAction, parseQuickAddParams } from './core/quickAddUrl';
-import { buildWidgetSummaryPayload, generateScriptableWidgetCode } from './core/scriptableWidget';
 import { encodePairingUrl } from './core/syncAdapters';
 import { parseTbankStatementText, type ParsedBankStatement } from './core/tbankParser';
 import type { ExpenseCategory, WeekIndex } from './core/types';
@@ -171,11 +170,6 @@ export const App: React.FC = () => {
     setTxModalOpen(true);
   }, [doc, actions]);
 
-  const widgetSummaryJson = useMemo(() => {
-    if (!summary || !cardSummary) return undefined;
-    return JSON.stringify(buildWidgetSummaryPayload(summary, cardSummary, billsSummary));
-  }, [summary, cardSummary, billsSummary]);
-
   const {
     syncConfig,
     isSyncing,
@@ -185,7 +179,7 @@ export const App: React.FC = () => {
     connectWithPairingCode,
     disconnectSync,
     syncNow,
-  } = useSync(doc, isOnline, lastLocalEditAt, replaceDocFromRemote, showToast, widgetSummaryJson);
+  } = useSync(doc, isOnline, lastLocalEditAt, replaceDocFromRemote, showToast);
 
   const unpaidBillsCount = billsSummary.items.filter((i) => !i.isPaid).length;
 
@@ -271,15 +265,6 @@ export const App: React.FC = () => {
 
   const handleCopyQuickAddUrl = (url: string) => {
     handleCopyText(url, 'URL для «Команд» iOS скопирован');
-  };
-
-  const handleCopyScriptableWidget = () => {
-    const code = generateScriptableWidgetCode({
-      gistId: syncConfig.gistId,
-      gistToken: syncConfig.gistToken,
-      appUrl: window.location.href,
-    });
-    handleCopyText(code, 'Скрипт виджета Scriptable скопирован');
   };
 
   const handleToggleBiometric = async () => {
@@ -456,7 +441,6 @@ export const App: React.FC = () => {
             onToggleBiometric={() => void handleToggleBiometric()}
             onTogglePrivacy={togglePrivacyMode}
             onExportCalendarIcs={actions.exportCalendarIcs}
-            onCopyScriptableWidget={handleCopyScriptableWidget}
           />
         )}
       </AppShell>

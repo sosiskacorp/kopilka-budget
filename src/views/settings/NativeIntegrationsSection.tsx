@@ -1,5 +1,5 @@
 import React from 'react';
-import { Calendar, Eye, EyeOff, Fingerprint, ShieldCheck, Smartphone } from 'lucide-react';
+import { Calendar, Eye, EyeOff, Fingerprint, ShieldCheck } from 'lucide-react';
 
 interface NativeIntegrationsSectionProps {
   biometricSupported: boolean;
@@ -8,7 +8,6 @@ interface NativeIntegrationsSectionProps {
   onToggleBiometric: () => void;
   onTogglePrivacy: () => void;
   onExportCalendarIcs: () => void;
-  onCopyScriptableWidget: () => void;
 }
 
 export const NativeIntegrationsSection: React.FC<NativeIntegrationsSectionProps> = ({
@@ -18,7 +17,6 @@ export const NativeIntegrationsSection: React.FC<NativeIntegrationsSectionProps>
   onToggleBiometric,
   onTogglePrivacy,
   onExportCalendarIcs,
-  onCopyScriptableWidget,
 }) => (
   <div className="card stack-sm" style={{ gap: 12 }}>
     <div className="row">
@@ -56,21 +54,14 @@ export const NativeIntegrationsSection: React.FC<NativeIntegrationsSectionProps>
       <button type="button" className="btn btn-secondary" onClick={onExportCalendarIcs}>
         <Calendar size={15} /> Экспорт выплат и счетов (.ics)
       </button>
-
-      <button type="button" className="btn btn-secondary" onClick={onCopyScriptableWidget}>
-        <Smartphone size={15} /> Скопировать скрипт виджета iPhone
-      </button>
     </div>
 
     <div className="muted" style={{ fontSize: 12.5, lineHeight: 1.5 }}>
-      <strong>Встроенные возможности ОС:</strong> Jump Lists на Панели задач Windows 11 (правый клик
-      по иконке) · бейдж неоплаченных счетов на иконке · открытие <code>.pdf</code> /{' '}
-      <code>.xlsx</code> / <code>.json</code> напрямую · нативный Share Sheet на iPhone · горячие
-      клавиши Windows: <code>Alt+E</code> (трата), <code>Alt+I</code> (доход), <code>Alt+H</code>{' '}
-      (скрыть суммы).<br />
-      <strong>Виджет iPhone:</strong> вставьте скопированный скрипт в бесплатное приложение{' '}
-      <strong>Scriptable</strong> и добавьте виджет на экран «Домой» или экран блокировки (читает
-      только агрегированную сводку <code>kopilka-widget.json</code> из вашего секретного Gist).
+      Всё работает «из коробки» без сторонних приложений: Jump Lists на Панели задач Windows 11
+      (правый клик по иконке) · бейдж неоплаченных счетов на иконке · открытие <code>.pdf</code> /{' '}
+      <code>.xlsx</code> / <code>.json</code> напрямую · нативный Share Sheet и «Команды» iOS на
+      iPhone · горячие клавиши Windows: <code>Alt+E</code> (трата), <code>Alt+I</code> (доход),{' '}
+      <code>Alt+H</code> (скрыть суммы).
     </div>
   </div>
 );

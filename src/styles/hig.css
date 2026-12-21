@@ -98,7 +98,17 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: nowrap;
   gap: 8px;
+  min-height: 34px;
+}
+
+[data-platform='ios'] .ios-icon-btn {
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border-radius: 999px;
+  flex-shrink: 0;
 }
 
 [data-platform='ios'] .ios-large-title {
