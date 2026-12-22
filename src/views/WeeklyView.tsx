@@ -295,6 +295,7 @@ export const WeeklyView: React.FC<WeeklyViewProps> = ({
                   <input
                     className="input num"
                     type="number"
+                    inputMode="decimal"
                     min="0"
                     aria-label={`Неделя ${w.weekIndex + 1} ручные нужды`}
                     value={w.manualNeeds || ''}
@@ -314,6 +315,7 @@ export const WeeklyView: React.FC<WeeklyViewProps> = ({
                   <input
                     className="input num"
                     type="number"
+                    inputMode="decimal"
                     min="0"
                     aria-label={`Неделя ${w.weekIndex + 1} ручные желания`}
                     value={w.manualWants || ''}
@@ -353,7 +355,7 @@ export const WeeklyView: React.FC<WeeklyViewProps> = ({
                     className="btn btn-secondary btn-sm"
                     onClick={() => onOpenAddTransaction('expense', w.weekIndex)}
                   >
-                    <Plus size={14} /> Чек
+                    <Plus size={14} /> Трата
                   </button>
                 </div>
               </div>
@@ -378,7 +380,7 @@ export const WeeklyView: React.FC<WeeklyViewProps> = ({
                           <span className="pill pill-neutral">
                             {tr.direction === 'to_kopilka' ? '🏦 В копилку' : '↩️ Из копилки'}
                           </span>
-                          <span className="num">{shortDate(tr.date)}</span>
+                          <span className="num privacy-exempt">{shortDate(tr.date)}</span>
                         </div>
                       </button>
                       <div className="tx-row-actions">
@@ -419,7 +421,7 @@ export const WeeklyView: React.FC<WeeklyViewProps> = ({
                             <span className="pill pill-success">
                               {meta.emoji} {meta.shortLabel}
                             </span>
-                            <span className="num">{shortDate(inc.date)}</span>
+                            <span className="num privacy-exempt">{shortDate(inc.date)}</span>
                           </div>
                         </button>
                         <div className="tx-row-actions">
@@ -459,21 +461,21 @@ export const WeeklyView: React.FC<WeeklyViewProps> = ({
                             </div>
                           </button>
                           <div className="tx-row-meta">
+                            <span
+                              className={`pill ${entry.category === 'needs' ? 'pill-accent' : 'pill-warn'}`}
+                            >
+                              {subMeta ? `${subMeta.emoji} ${subMeta.label}` : bucketLabel}
+                            </span>
                             <button
                               type="button"
-                              className="tx-toggle-btn"
-                              title="Переключить Нужды ↔ Желания"
+                              className="tx-switch-btn"
                               aria-label={`Переключить категорию ${entry.title}`}
                               onClick={() => onToggleExpenseCategory(entry.id)}
                             >
-                              <span
-                                className={`pill ${entry.category === 'needs' ? 'pill-accent' : 'pill-warn'}`}
-                              >
-                                {subMeta ? `${subMeta.emoji} ${subMeta.label}` : bucketLabel}{' '}
-                                <ArrowLeftRight size={10} />
-                              </span>
+                              <ArrowLeftRight size={10} />
+                              {entry.category === 'needs' ? 'в Желания' : 'в Нужды'}
                             </button>
-                            <span className="num">{shortDate(entry.date)}</span>
+                            <span className="num privacy-exempt">{shortDate(entry.date)}</span>
                           </div>
                         </div>
                         <div className="tx-row-actions">
@@ -494,14 +496,14 @@ export const WeeklyView: React.FC<WeeklyViewProps> = ({
                   })}
                 </div>
               ) : (
-                isFiltering && (
-                  <div
-                    className="muted"
-                    style={{ borderTop: '1px solid var(--separator)', paddingTop: 8, fontSize: 12 }}
-                  >
-                    Нет операций по фильтру
-                  </div>
-                )
+                <div
+                  className="muted"
+                  style={{ borderTop: '1px solid var(--separator)', paddingTop: 8, fontSize: 12 }}
+                >
+                  {isFiltering
+                    ? 'Нет операций по фильтру'
+                    : 'Операций пока нет — добавь трату или доход.'}
+                </div>
               )}
             </div>
           );

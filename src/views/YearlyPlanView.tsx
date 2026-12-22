@@ -230,7 +230,7 @@ export const YearlyPlanView: React.FC<YearlyPlanViewProps> = ({
                       />
                     </td>
                     <td className="num">
-                      {m.actualBalance !== null ? formatSignedRub(m.monthlyGain, 2) : '0'}
+                      {m.actualBalance !== null ? formatSignedRub(m.monthlyGain, 2) : '—'}
                     </td>
                     <td
                       className="num"
@@ -243,7 +243,7 @@ export const YearlyPlanView: React.FC<YearlyPlanViewProps> = ({
                               : 'var(--status-warn-fg)',
                       }}
                     >
-                      {m.actualBalance !== null ? formatSignedRub(m.diffActualVsPlan, 2) : '0'}
+                      {m.actualBalance !== null ? formatSignedRub(m.diffActualVsPlan, 2) : '—'}
                     </td>
                     <td>
                       <MonthStatusPill status={m.status} />

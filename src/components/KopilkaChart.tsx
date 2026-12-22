@@ -181,6 +181,7 @@ export const KopilkaChart: React.FC<KopilkaChartProps> = ({
               strokeDasharray="3 3"
             />
             <text
+              className="num"
               x={padL - 8}
               y={g.y + 4}
               textAnchor="end"
@@ -208,6 +209,7 @@ export const KopilkaChart: React.FC<KopilkaChartProps> = ({
                 opacity="0.7"
               />
               <text
+                className="num"
                 x={width - padR - 4}
                 y={y - 4}
                 textAnchor="end"

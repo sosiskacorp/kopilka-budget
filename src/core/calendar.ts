@@ -122,6 +122,11 @@ export function formatDateIso(year: number, monthIndex: number, day: number): st
   return `${y}-${m}-${d}`;
 }
 
+export function formatLocalTodayIso(now = Date.now()): string {
+  const d = new Date(now);
+  return formatDateIso(d.getFullYear(), d.getMonth(), d.getDate());
+}
+
 export function parseDateIso(iso: string): {
   year: number;
   monthIndex: number;

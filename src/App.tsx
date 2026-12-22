@@ -20,6 +20,7 @@ import {
   type BiometricConfig,
 } from './core/biometricLock';
 import { getYearTimeline, resolveDefaultMonthIndex, resolveDefaultWeekIndex } from './core/budgetEngine';
+import { formatLocalTodayIso } from './core/calendar';
 import { extractPdfPagesText } from './core/pdfTextExtractor';
 import { parseLaunchAction, parseQuickAddParams } from './core/quickAddUrl';
 import { encodePairingUrl } from './core/syncAdapters';
@@ -64,12 +65,45 @@ export const App: React.FC = () => {
     return Boolean(cfg.enabled && cfg.credentialId);
   });
   const [toast, setToast] = useState<string | null>(null);
+  const [swUpdateFn, setSwUpdateFn] = useState<(() => void) | null>(null);
+  const prevActiveYearRef = useRef<number | null>(null);
+  const hiddenAtRef = useRef<number | null>(null);
   const quickExcelRef = useRef<HTMLInputElement>(null);
   const pdfInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     void isBiometricSupported().then(setBiometricSupported);
   }, []);
+
+  useEffect(() => {
+    const onSwUpdate = (ev: Event) => {
+      const fn = (ev as CustomEvent<(() => void) | undefined>).detail;
+      if (typeof fn === 'function') setSwUpdateFn(() => fn);
+    };
+    window.addEventListener('kopilka-sw-update', onSwUpdate);
+    return () => window.removeEventListener('kopilka-sw-update', onSwUpdate);
+  }, []);
+
+  // Re-lock app when returning from background after > 30 seconds
+  useEffect(() => {
+    const onVisibility = () => {
+      if (document.hidden) {
+        hiddenAtRef.current = Date.now();
+        return;
+      }
+      if (
+        hiddenAtRef.current !== null &&
+        Date.now() - hiddenAtRef.current > 30_000 &&
+        biometricConfig.enabled &&
+        biometricConfig.credentialId
+      ) {
+        setIsLocked(true);
+      }
+      hiddenAtRef.current = null;
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => document.removeEventListener('visibilitychange', onVisibility);
+  }, [biometricConfig.enabled, biometricConfig.credentialId]);
 
   const showToast = useCallback((msg: string) => {
     setToast(msg);
@@ -110,8 +144,11 @@ export const App: React.FC = () => {
   } = useBudgetStore(selectedMonthIndex, setSelectedMonthIndex, showToast);
 
   useEffect(() => {
+    if (!doc) return;
+    if (prevActiveYearRef.current === activeYear) return;
+    prevActiveYearRef.current = activeYear;
     setSelectedMonthIndex(resolveDefaultMonthIndex(activeYear));
-  }, [activeYear]);
+  }, [doc, activeYear]);
 
   // Process iOS Shortcuts quick-add deep link (?add=expense&amount=...&title=...&autosave=1)
   useEffect(() => {
@@ -125,6 +162,7 @@ export const App: React.FC = () => {
 
     if (intent.autosave && intent.amount && intent.amount > 0) {
       const now = new Date();
+      const todayIso = formatLocalTodayIso(now.getTime());
       const wk = resolveDefaultWeekIndex(now.getFullYear(), now.getMonth(), now);
       if (intent.mode === 'expense') {
         actions.addExpense({
@@ -134,7 +172,7 @@ export const App: React.FC = () => {
           category: intent.category ?? 'wants',
           amount: intent.amount,
           title: intent.title ?? 'Быстрая трата',
-          date: now.toISOString().slice(0, 10),
+          date: todayIso,
         });
       } else if (intent.mode === 'income') {
         actions.addIncome({
@@ -144,7 +182,7 @@ export const App: React.FC = () => {
           kind: 'transfer',
           amount: intent.amount,
           title: intent.title ?? 'Быстрый доход',
-          date: now.toISOString().slice(0, 10),
+          date: todayIso,
           includeInBudget: true,
         });
       } else {
@@ -155,7 +193,7 @@ export const App: React.FC = () => {
           direction: 'to_kopilka',
           amount: intent.amount,
           title: intent.title ?? 'Перевод в Инвесткопилку',
-          date: now.toISOString().slice(0, 10),
+          date: todayIso,
         });
       }
       return;
@@ -372,6 +410,8 @@ export const App: React.FC = () => {
               actions.openCalendarYear(curYear);
               setActiveTab('weekly');
             }}
+            privacyMode={privacyMode}
+            onTogglePrivacy={togglePrivacyMode}
             onSaveBill={actions.saveRecurringBill}
             onDeleteBill={actions.deleteRecurringBill}
             onMarkBillPaid={actions.markRecurringBillPaid}
@@ -440,6 +480,7 @@ export const App: React.FC = () => {
             privacyMode={privacyMode}
             onToggleBiometric={() => void handleToggleBiometric()}
             onTogglePrivacy={togglePrivacyMode}
+            onLockNow={() => setIsLocked(true)}
             onExportCalendarIcs={actions.exportCalendarIcs}
           />
         )}
@@ -513,6 +554,23 @@ export const App: React.FC = () => {
           setPdfModalOpen(false);
         }}
       />
+
+      {swUpdateFn && (
+        <div
+          className="sw-update-banner"
+          role="status"
+          aria-live="polite"
+        >
+          <span>Доступно обновление Копилки</span>
+          <button
+            type="button"
+            className="btn btn-primary btn-sm"
+            onClick={() => swUpdateFn()}
+          >
+            Обновить
+          </button>
+        </div>
+      )}
 
       {toast && (
         <div className="toast-banner" role="status" aria-live="polite">

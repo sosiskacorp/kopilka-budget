@@ -56,7 +56,7 @@ const SyncStatusPill: React.FC<SyncStatusProps> = ({
 
   let pillClass = 'pill-success';
   let label = lastSyncedAt
-    ? new Date(lastSyncedAt).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })
+    ? `Синк ${new Date(lastSyncedAt).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })}`
     : 'Автосинк';
   let icon: React.ReactNode = <Check size={12} />;
 
@@ -70,7 +70,7 @@ const SyncStatusPill: React.FC<SyncStatusProps> = ({
     icon = <RefreshCw size={12} />;
   } else if (syncError) {
     pillClass = 'pill-danger';
-    label = 'Повторить синк';
+    label = 'Ошибка синка';
     icon = <RefreshCw size={12} />;
   } else if (hasPendingChanges) {
     pillClass = 'pill-accent';
@@ -138,7 +138,18 @@ export const AppShell: React.FC<AppShellProps> = (props) => {
         <header className="ios-navbar">
           <div className="ios-navbar-top">
             <div className="row" style={{ gap: 6, flexWrap: 'nowrap', minWidth: 0 }}>
-              <span className="pill pill-accent privacy-exempt">{props.activeYear}</span>
+              <select
+                aria-label="Активный год"
+                className="ios-year-select privacy-exempt"
+                value={props.activeYear}
+                onChange={(e) => props.onSelectYear(Number(e.target.value))}
+              >
+                {props.availableYears.map((y) => (
+                  <option key={y} value={y}>
+                    {y} г.
+                  </option>
+                ))}
+              </select>
               {!props.isOnline && !props.canSync && (
                 <span className="pill pill-warn">
                   <WifiOff size={12} /> Оффлайн
@@ -146,36 +157,21 @@ export const AppShell: React.FC<AppShellProps> = (props) => {
               )}
               {syncPill}
             </div>
-            <div className="row" style={{ gap: 6, flexWrap: 'nowrap', flexShrink: 0 }}>
-              <button
-                type="button"
-                className="btn btn-ghost ios-icon-btn"
-                aria-label={props.privacyMode ? 'Показать суммы' : 'Скрыть суммы'}
-                onClick={props.onTogglePrivacy}
-              >
-                {props.privacyMode ? <Eye size={16} /> : <EyeOff size={16} />}
-              </button>
-              {props.biometricEnabled && (
-                <button
-                  type="button"
-                  className="btn btn-ghost ios-icon-btn"
-                  aria-label="Заблокировать"
-                  onClick={props.onLockNow}
-                >
-                  <Lock size={15} />
-                </button>
-              )}
-              <button
-                type="button"
-                className="btn btn-primary btn-sm"
-                style={{ flexShrink: 0, whiteSpace: 'nowrap' }}
-                onClick={() => props.onOpenAddTransaction('expense')}
-              >
-                <Plus size={14} /> Трата
-              </button>
-            </div>
+            <button
+              type="button"
+              className="btn btn-primary btn-sm"
+              style={{ flexShrink: 0, whiteSpace: 'nowrap' }}
+              onClick={() => props.onOpenAddTransaction('expense')}
+            >
+              <Plus size={14} /> Трата
+            </button>
           </div>
           <h1 className="ios-large-title">{TAB_TITLES[props.activeTab]}</h1>
+          {props.syncError && (
+            <div className="ios-sync-error" role="alert">
+              Синхронизация: {props.syncError}
+            </div>
+          )}
         </header>
 
         <main className="ios-content">{props.children}</main>
@@ -293,6 +289,7 @@ export const AppShell: React.FC<AppShellProps> = (props) => {
               onClick={props.onTogglePrivacy}
             >
               {props.privacyMode ? <Eye size={14} /> : <EyeOff size={14} />}
+              <span>{props.privacyMode ? 'Показать суммы' : 'Скрыть суммы'}</span>
             </button>
             {props.biometricEnabled && (
               <button
@@ -303,6 +300,7 @@ export const AppShell: React.FC<AppShellProps> = (props) => {
                 onClick={props.onLockNow}
               >
                 <Lock size={14} />
+                <span>Блок</span>
               </button>
             )}
             <button type="button" className="btn btn-secondary btn-sm" onClick={props.onExportExcel}>

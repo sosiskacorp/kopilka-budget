@@ -201,6 +201,11 @@ async function run() {
     assert.equal(await page.getAttribute('html', 'data-privacy'), 'true');
     await page.getByRole('button', { name: 'Показать суммы' }).first().click();
     assert.equal(await page.getAttribute('html', 'data-privacy'), 'false');
+    await page.getByRole('button', { name: 'Сбросить данные' }).click();
+    const confirmResetDlg = page.getByRole('dialog');
+    await confirmResetDlg.waitFor({ state: 'visible', timeout: 5000 });
+    assert.ok((await confirmResetDlg.innerText()).includes('Сбросить все данные?'));
+    await confirmResetDlg.getByRole('button', { name: 'Отмена' }).click();
     await page.getByRole('button', { name: 'Тёмная' }).click();
     assert.equal(await page.getAttribute('html', 'data-theme'), 'dark');
 
@@ -247,6 +252,19 @@ async function run() {
     assert.ok(
       navbarTopHeight <= 46,
       `iOS top navbar must stay on a single row (got ${navbarTopHeight}px)`,
+    );
+    assert.ok(
+      await iosPage.locator('.ios-navbar').getByLabel('Активный год').isVisible(),
+      'iOS navbar must expose interactive year selector',
+    );
+    assert.equal(
+      await iosPage.locator('.ios-navbar .ios-icon-btn').count(),
+      0,
+      'iOS navbar must not show unlabeled mystery icon buttons',
+    );
+    assert.ok(
+      await iosPage.getByRole('button', { name: 'Скрыть суммы' }).isVisible(),
+      'Overview card must expose clearly labeled privacy toggle button',
     );
 
     // Add an expense with a long realistic bank title to stress-test row wrapping

@@ -621,6 +621,7 @@ export function computeRecurringBillsSummary(
   billsRecord: Record<string, RecurringBill> = {},
   year: number,
   monthIndex: number,
+  expensesRecord?: Record<string, ExpenseEntry>,
 ): RecurringBillsSummary {
   const monthKey = getBillMonthKey(year, monthIndex);
   const maxDay = new Date(year, monthIndex + 1, 0).getDate();
@@ -634,8 +635,16 @@ export function computeRecurringBillsSummary(
   let paidCount = 0;
 
   const items: ComputedRecurringBill[] = activeBills.map((bill) => {
-    const paidExpenseId = bill.paidMonths[monthKey] ?? null;
-    const isPaid = Boolean(paidExpenseId);
+    const rawPaidExpenseId = bill.paidMonths[monthKey] ?? null;
+    const isLinkedAlive =
+      !expensesRecord ||
+      Boolean(
+        rawPaidExpenseId &&
+          expensesRecord[rawPaidExpenseId] &&
+          !expensesRecord[rawPaidExpenseId].deleted,
+      );
+    const isPaid = Boolean(rawPaidExpenseId && isLinkedAlive);
+    const paidExpenseId = isPaid ? rawPaidExpenseId : null;
     totalAmount = round2(totalAmount + bill.amount);
     if (isPaid) {
       paidTotal = round2(paidTotal + bill.amount);

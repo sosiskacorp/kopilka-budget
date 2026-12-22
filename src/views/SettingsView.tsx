@@ -42,6 +42,7 @@ interface SettingsViewProps {
   privacyMode: boolean;
   onToggleBiometric: () => void;
   onTogglePrivacy: () => void;
+  onLockNow: () => void;
   onExportCalendarIcs: () => void;
 }
 
@@ -72,6 +73,7 @@ export const SettingsView: React.FC<SettingsViewProps> = (props) => (
       privacyMode={props.privacyMode}
       onToggleBiometric={props.onToggleBiometric}
       onTogglePrivacy={props.onTogglePrivacy}
+      onLockNow={props.onLockNow}
       onExportCalendarIcs={props.onExportCalendarIcs}
     />
 
@@ -89,6 +91,7 @@ export const SettingsView: React.FC<SettingsViewProps> = (props) => (
 
     <BackupSection
       currentBalance={props.summary.currentBalance}
+      hasData={props.summary.totalIncome > 0 || props.summary.filledMonthsCount > 0 || props.summary.currentBalance > 0}
       onExportExcel={props.onExportExcel}
       onImportExcelFile={props.onImportExcelFile}
       onImportPdfClick={props.onImportPdfClick}

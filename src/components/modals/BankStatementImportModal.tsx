@@ -178,7 +178,7 @@ export const BankStatementImportModal: React.FC<BankStatementImportModalProps> =
                 onChange={setPeriod}
                 fullWidth
                 options={[
-                  { value: 'last_month', label: 'Последний месяц' },
+                  { value: 'last_month', label: '1 месяц' },
                   { value: 'last_3_months', label: '3 месяца' },
                   { value: 'all', label: 'Весь период' },
                 ]}
@@ -310,15 +310,7 @@ export const BankStatementImportModal: React.FC<BankStatementImportModalProps> =
                 <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-secondary)' }}>
                   Предпросмотр последних операций (с автокатегорией):
                 </div>
-                <div
-                  className="stack-sm"
-                  style={{
-                    maxHeight: 190,
-                    overflowY: 'auto',
-                    gap: 4,
-                    paddingRight: 2,
-                  }}
-                >
+                <div className="stack-sm" style={{ gap: 4 }}>
                   {recentPreviewRows.map((tx) => {
                     const isExpense = tx.direction === 'expense';
                     const expMeta = isExpense

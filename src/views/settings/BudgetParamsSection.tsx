@@ -33,8 +33,8 @@ export const BudgetParamsSection: React.FC<BudgetParamsSectionProps> = ({
         <div className="row" style={{ gap: 6 }}>
           <select
             aria-label="Выбор года"
-            className="input"
-            style={{ width: 'auto', padding: '4px 10px', fontSize: 13 }}
+            className="input input-compact"
+            style={{ width: 'auto' }}
             value={summary.year}
             onChange={(e) => onSelectYear(Number(e.target.value))}
           >
@@ -57,6 +57,7 @@ export const BudgetParamsSection: React.FC<BudgetParamsSectionProps> = ({
         <input
           className="input num"
           type="number"
+          inputMode="decimal"
           step="0.01"
           value={summary.startingBalance}
           onChange={(e) => onUpdateStartingBalance(parsePositiveNumber(e.target.value))}
@@ -95,16 +96,7 @@ export const BudgetParamsSection: React.FC<BudgetParamsSectionProps> = ({
         </label>
         <div className="field">
           <span className="field-label">Копилка (авто)</span>
-          <div
-            className="input num"
-            style={{
-              background: 'var(--status-success-bg)',
-              color: 'var(--status-success-fg)',
-              fontWeight: 700,
-            }}
-          >
-            {savingsPct}%
-          </div>
+          <div className="readonly-pill num">{savingsPct}%</div>
         </div>
       </div>
 
@@ -115,6 +107,7 @@ export const BudgetParamsSection: React.FC<BudgetParamsSectionProps> = ({
         <input
           className="input num"
           type="number"
+          inputMode="decimal"
           min="0"
           max="50"
           step="0.5"

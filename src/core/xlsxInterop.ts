@@ -12,7 +12,7 @@ import {
   createYearPlan,
   ts,
 } from './factories';
-import { parseOptionalNumber, parsePositiveNumber, parseShare } from './numbers';
+import { parseOptionalNumber, parsePositiveNumber, parseShare, round2 } from './numbers';
 import type { BudgetDocument, CushionGoal, WeekIndex, YearPlan } from './types';
 
 function cellVal(sheet: XLSX.WorkSheet, addr: string): unknown {
@@ -139,13 +139,18 @@ export function exportToWorkbook(
   weekMonthIndex = 0,
 ): Uint8Array {
   const plan = doc.years[String(year)] ?? createYearPlan(year, 'export', { updatedAt: 0 });
-  const summary = computeYearSummary(plan, doc.cushions);
+  const summary = computeYearSummary(
+    plan,
+    doc.cushions,
+    doc.incomes ?? {},
+    doc.savingsTransfers ?? {},
+  );
 
   const wb = XLSX.utils.book_new();
   const sheetName = `Бюджет ${year}`;
   const ws: XLSX.WorkSheet = {};
 
-  setSheetCell(ws, 'A1', `УМНЫЙ ГОДОВОЙ БЮДЕТ 50/30/20 И ТРЕКЕР ИНВЕСТКОПИЛКИ (${year})`);
+  setSheetCell(ws, 'A1', `УМНЫЙ ГОДОВОЙ БЮДЖЕТ 50/30/20 И ТРЕКЕР ИНВЕСТКОПИЛКИ (${year})`);
   setSheetCell(
     ws,
     'A2',
@@ -206,7 +211,7 @@ export function exportToWorkbook(
     setSheetCell(ws, `A${r}`, `${MONTH_NAMES_RU[idx]} ${year}`);
     setSheetCell(ws, `B${r}`, m.advance, { z: '#,##0' });
     setSheetCell(ws, `C${r}`, m.salary, { z: '#,##0' });
-    setSheetCell(ws, `D${r}`, m.extra, { z: '#,##0' });
+    setSheetCell(ws, `D${r}`, round2(m.extra + m.loggedExtraIncome), { z: '#,##0' });
     setSheetCell(ws, `E${r}`, m.totalIncome, { f: `SUM(B${r}:D${r})`, z: '#,##0' });
     setSheetCell(ws, `F${r}`, m.needsPlan, { f: `E${r}*$C$6`, z: '#,##0' });
     setSheetCell(ws, `G${r}`, m.wantsPlan, { f: `E${r}*$C$7`, z: '#,##0' });
@@ -281,6 +286,7 @@ export function exportToWorkbook(
     doc.expenses,
     weekMonthIndex,
     doc.incomes ?? {},
+    doc.savingsTransfers ?? {},
   );
   const weekRanges = getMonthWeekRanges(year, weekMonthIndex);
   const ws2: XLSX.WorkSheet = {};

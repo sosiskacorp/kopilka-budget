@@ -2,13 +2,22 @@
   "name": "kopilka-budget",
   "private": true,
   "version": "1.0.0",
+  "description": "Local-First PWA для личного бюджета 50/30/20, недельного контроля трат и Инвесткопилки (Apple HIG + Windows Fluent 2 + E2E Sync)",
+  "license": "MIT",
+  "homepage": "https://sosiskacorp.github.io/kopilka-budget/",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/sosiskacorp/kopilka-budget.git"
+  },
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "typecheck": "tsc --noEmit",
     "build": "tsc -b && vite build",
     "preview": "vite preview",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "test:e2e": "node scripts/e2e-verify.mjs"
   },
   "dependencies": {
     "lucide-react": "^0.475.0",

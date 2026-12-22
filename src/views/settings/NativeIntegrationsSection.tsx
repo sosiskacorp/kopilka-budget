@@ -1,5 +1,5 @@
 import React from 'react';
-import { Calendar, Eye, EyeOff, Fingerprint, ShieldCheck } from 'lucide-react';
+import { Calendar, Eye, EyeOff, Fingerprint, Lock, ShieldCheck } from 'lucide-react';
 
 interface NativeIntegrationsSectionProps {
   biometricSupported: boolean;
@@ -7,6 +7,7 @@ interface NativeIntegrationsSectionProps {
   privacyMode: boolean;
   onToggleBiometric: () => void;
   onTogglePrivacy: () => void;
+  onLockNow: () => void;
   onExportCalendarIcs: () => void;
 }
 
@@ -16,6 +17,7 @@ export const NativeIntegrationsSection: React.FC<NativeIntegrationsSectionProps>
   privacyMode,
   onToggleBiometric,
   onTogglePrivacy,
+  onLockNow,
   onExportCalendarIcs,
 }) => (
   <div className="card stack-sm" style={{ gap: 12 }}>
@@ -50,6 +52,12 @@ export const NativeIntegrationsSection: React.FC<NativeIntegrationsSectionProps>
             ? 'Включить Face ID / Windows Hello'
             : 'Биометрия недоступна'}
       </button>
+
+      {biometricEnabled && (
+        <button type="button" className="btn btn-secondary" onClick={onLockNow}>
+          <Lock size={15} /> Заблокировать сейчас
+        </button>
+      )}
 
       <button type="button" className="btn btn-secondary" onClick={onExportCalendarIcs}>
         <Calendar size={15} /> Экспорт выплат и счетов (.ics)

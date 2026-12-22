@@ -16,17 +16,30 @@ const KEY_SYNC = 'sync-config-v1';
 const KEY_PREFS = 'ui-prefs-v1';
 const KEY_DEVICE = 'device-id-v1';
 
+let cachedDbPromise: Promise<IDBDatabase> | null = null;
+
 function openDb(): Promise<IDBDatabase> {
-  return new Promise((resolve, reject) => {
+  if (cachedDbPromise) return cachedDbPromise;
+  cachedDbPromise = new Promise<IDBDatabase>((resolve, reject) => {
     const req = indexedDB.open(DB_NAME, DB_VERSION);
     req.onupgradeneeded = () => {
       if (!req.result.objectStoreNames.contains(STORE_NAME)) {
         req.result.createObjectStore(STORE_NAME);
       }
     };
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error);
+    req.onsuccess = () => {
+      const db = req.result;
+      db.onclose = () => {
+        cachedDbPromise = null;
+      };
+      resolve(db);
+    };
+    req.onerror = () => {
+      cachedDbPromise = null;
+      reject(req.error);
+    };
   });
+  return cachedDbPromise;
 }
 
 export const browserKvStore: KeyValueStore = {
@@ -44,8 +57,12 @@ export const browserKvStore: KeyValueStore = {
         // fall through to localStorage
       }
     }
-    const raw = localStorage.getItem(FALLBACK_PREFIX + key);
-    return raw ? (JSON.parse(raw) as T) : null;
+    try {
+      const raw = localStorage.getItem(FALLBACK_PREFIX + key);
+      return raw ? (JSON.parse(raw) as T) : null;
+    } catch {
+      return null;
+    }
   },
 
   async set<T>(key: string, value: T): Promise<void> {

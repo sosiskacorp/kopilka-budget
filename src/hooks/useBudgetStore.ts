@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   computeCardSummary,
   computeMonthlyCategoryBreakdown,
@@ -18,6 +18,7 @@ import {
   deleteSavingsTransfer,
   ensureYear,
   markRecurringBillPaid,
+  resetDocumentToTemplate,
   saveCushion,
   saveRecurringBill,
   setActiveYear,
@@ -55,7 +56,6 @@ import {
   loadBudgetDocument,
   saveBudgetDocument,
 } from '../core/storage';
-import { exportToWorkbook, importFromWorkbook } from '../core/xlsxInterop';
 import {
   applyBankStatementImport,
   type BankImportOptions,
@@ -79,36 +79,50 @@ export function useBudgetStore(
   const [deviceId, setDeviceId] = useState<string>('dev-init');
   const [doc, setDoc] = useState<BudgetDocument | null>(null);
   const [lastLocalEditAt, setLastLocalEditAt] = useState<number>(0);
+  const skipNextSaveRef = useRef<boolean>(true);
 
   useEffect(() => {
     let mounted = true;
     (async () => {
-      const id = await getOrCreateDeviceId();
-      const loaded = await loadBudgetDocument(id);
-      if (!mounted) return;
-      setDeviceId(id);
-      setDoc(loaded);
+      try {
+        const id = await getOrCreateDeviceId();
+        const loaded = await loadBudgetDocument(id);
+        if (!mounted) return;
+        skipNextSaveRef.current = true;
+        setDeviceId(id);
+        setDoc(loaded);
+      } catch {
+        if (!mounted) return;
+        const fallbackId = `dev-fallback-${Date.now()}`;
+        setDeviceId(fallbackId);
+        setDoc(createTemplateDocument(fallbackId, 2027));
+        showToast('Не удалось прочитать локальную базу — создан новый шаблон');
+      }
     })();
     return () => {
       mounted = false;
     };
-  }, []);
+  }, [showToast]);
+
+  // Persist every committed document change outside React state updaters (StrictMode-safe)
+  useEffect(() => {
+    if (!doc) return;
+    if (skipNextSaveRef.current) {
+      skipNextSaveRef.current = false;
+      return;
+    }
+    void saveBudgetDocument(doc);
+  }, [doc]);
 
   const mutateDoc = useCallback((updater: (prev: BudgetDocument) => BudgetDocument) => {
-    setDoc((prev) => {
-      if (!prev) return prev;
-      const next = updater(prev);
-      void saveBudgetDocument(next);
-      return next;
-    });
+    setDoc((prev) => (prev ? updater(prev) : prev));
     setLastLocalEditAt(Date.now());
   }, []);
 
   const replaceDocFromRemote = useCallback(
     (remoteMerged: BudgetDocument) => {
       const normalized = normalizeDocument(remoteMerged, deviceId);
-      setDoc(normalized);
-      void saveBudgetDocument(normalized);
+      setDoc((prev) => (prev ? mergeDocuments(prev, normalized) : normalized));
     },
     [deviceId],
   );
@@ -155,7 +169,12 @@ export function useBudgetStore(
     if (!doc) {
       return computeRecurringBillsSummary({}, activeYear, selectedMonthIndex);
     }
-    return computeRecurringBillsSummary(doc.recurringBills ?? {}, activeYear, selectedMonthIndex);
+    return computeRecurringBillsSummary(
+      doc.recurringBills ?? {},
+      activeYear,
+      selectedMonthIndex,
+      doc.expenses,
+    );
   }, [doc, activeYear, selectedMonthIndex]);
 
   const cardSummary = useMemo(() => {
@@ -190,7 +209,10 @@ export function useBudgetStore(
         onSelectMonth(payload.monthIndex);
         showToast('Трата сохранена');
       },
-      deleteExpense: (id: string) => mutateDoc((prev) => deleteExpense(prev, deviceId, id)),
+      deleteExpense: (id: string) => {
+        mutateDoc((prev) => deleteExpense(prev, deviceId, id));
+        showToast('Трата удалена');
+      },
       addIncome: (payload: {
         year?: number;
         monthIndex: number;
@@ -213,7 +235,10 @@ export function useBudgetStore(
         onSelectMonth(payload.monthIndex);
         showToast('Поступление сохранено');
       },
-      deleteIncome: (id: string) => mutateDoc((prev) => deleteIncome(prev, deviceId, id)),
+      deleteIncome: (id: string) => {
+        mutateDoc((prev) => deleteIncome(prev, deviceId, id));
+        showToast('Доход удалён');
+      },
       addSavingsTransfer: (payload: {
         year?: number;
         monthIndex: number;
@@ -237,8 +262,10 @@ export function useBudgetStore(
             : 'Возврат из копилки сохранён',
         );
       },
-      deleteSavingsTransfer: (id: string) =>
-        mutateDoc((prev) => deleteSavingsTransfer(prev, deviceId, id)),
+      deleteSavingsTransfer: (id: string) => {
+        mutateDoc((prev) => deleteSavingsTransfer(prev, deviceId, id));
+        showToast('Перевод удалён');
+      },
       updateExpense: (id: string, patch: ExpensePatch) => {
         mutateDoc((prev) => updateExpense(prev, deviceId, id, patch));
         showToast('Трата обновлена');
@@ -294,7 +321,10 @@ export function useBudgetStore(
       saveCushion: (
         goal: Partial<CushionGoal> & { id?: string; title: string; target: number },
       ) => mutateDoc((prev) => saveCushion(prev, deviceId, goal)),
-      deleteCushion: (id: string) => mutateDoc((prev) => deleteCushion(prev, deviceId, id)),
+      deleteCushion: (id: string) => {
+        mutateDoc((prev) => deleteCushion(prev, deviceId, id));
+        showToast('Цель удалена');
+      },
       selectYear: (year: number) => mutateDoc((prev) => setActiveYear(prev, deviceId, year)),
       openCalendarYear: (targetYear: number) =>
         mutateDoc((prev) => ensureYear(prev, deviceId, targetYear).doc),
@@ -308,33 +338,35 @@ export function useBudgetStore(
       loadDemo: () => {
         const demo = createDemoDocument(deviceId, activeYear);
         setDoc(demo);
-        void saveBudgetDocument(demo);
         setLastLocalEditAt(Date.now());
         showToast('Загружены демо-данные');
       },
       resetAll: () => {
-        const fresh = createTemplateDocument(deviceId, 2027);
-        setDoc(fresh);
-        void saveBudgetDocument(fresh);
-        setLastLocalEditAt(Date.now());
+        mutateDoc((prev) => resetDocumentToTemplate(prev, deviceId, activeYear));
         showToast('Данные сброшены к пустому шаблону');
       },
       exportExcel: () => {
         if (!doc) return;
-        const bytes = exportToWorkbook(doc, activeYear, selectedMonthIndex);
-        void saveBlobToDisk(
-          bytes,
-          `Бюджет_${activeYear}_Инвесткопилка.xlsx`,
-          'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-          '.xlsx',
-          'Таблица Excel (.xlsx)',
-        ).then((mode) => {
-          showToast(
-            mode === 'shared'
-              ? 'Файл Excel передан в «Поделиться»'
-              : 'Файл Excel (.xlsx) сохранён',
-          );
-        });
+        void (async () => {
+          try {
+            const { exportToWorkbook } = await import('../core/xlsxInterop');
+            const bytes = exportToWorkbook(doc, activeYear, selectedMonthIndex);
+            const mode = await saveBlobToDisk(
+              bytes,
+              `Бюджет_${activeYear}_Инвесткопилка.xlsx`,
+              'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+              '.xlsx',
+              'Таблица Excel (.xlsx)',
+            );
+            showToast(
+              mode === 'shared'
+                ? 'Файл Excel передан в «Поделиться»'
+                : 'Файл Excel (.xlsx) сохранён',
+            );
+          } catch (err) {
+            showToast(err instanceof Error ? err.message : 'Не удалось сформировать Excel-файл');
+          }
+        })();
       },
       exportCalendarIcs: () => {
         if (!doc) return;
@@ -355,7 +387,10 @@ export function useBudgetStore(
       importExcelFile: async (file: File) => {
         if (!doc) return;
         try {
-          const buffer = await file.arrayBuffer();
+          const [{ importFromWorkbook }, buffer] = await Promise.all([
+            import('../core/xlsxInterop'),
+            file.arrayBuffer(),
+          ]);
           const { doc: importedDoc, importedYear } = importFromWorkbook(
             buffer,
             deviceId,
@@ -364,7 +399,6 @@ export function useBudgetStore(
           );
           const normalized = normalizeDocument(importedDoc, deviceId);
           setDoc(normalized);
-          await saveBudgetDocument(normalized);
           setLastLocalEditAt(Date.now());
           showToast(`Импортирован план из Excel (${importedYear} г.)`);
         } catch (err) {
@@ -390,7 +424,6 @@ export function useBudgetStore(
           }
           const merged = mergeDocuments(doc, normalizeDocument(parsed, deviceId));
           setDoc(merged);
-          await saveBudgetDocument(merged);
           setLastLocalEditAt(Date.now());
           showToast('Бэкап объединён с текущими данными');
         } catch (err) {
@@ -402,7 +435,6 @@ export function useBudgetStore(
         const result = applyBankStatementImport(doc, deviceId, parsed, options);
         const normalized = normalizeDocument(result.doc, deviceId);
         setDoc(normalized);
-        await saveBudgetDocument(normalized);
         setLastLocalEditAt(Date.now());
         const parts: string[] = [];
         if (result.addedExpenses > 0 || result.addedIncomes > 0 || result.addedSavings > 0) {

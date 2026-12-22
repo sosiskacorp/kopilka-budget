@@ -1,6 +1,10 @@
 node_modules/
 dist/
 local-data/
+coverage/
+playwright-report/
+.vscode/
+*.log
 .env*
 *.local
 *.tsbuildinfo

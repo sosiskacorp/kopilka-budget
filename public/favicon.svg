@@ -15,5 +15,9 @@
   <rect x="272" y="226" width="124" height="76" rx="22" fill="#0F172A" opacity="0.9"/>
   <circle cx="310" cy="264" r="14" fill="#34D399" />
   <path d="M180 184h152" stroke="#0284C7" stroke-width="14" stroke-linecap="round" opacity="0.25"/>
-  <text x="206" y="302" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-weight="800" font-size="118" fill="#0284C7">₽</text>
+  <path
+    d="M214 218h30c22 0 36 13 36 33s-14 33-36 33h-16v28h-14v-28h-14v-14h14v-11h-14v-14h14v-27zm14 14v25h15c13 0 21-6 21-13 0-7-8-12-21-12h-15z"
+    fill="#0284C7"
+    fill-rule="evenodd"
+  />
 </svg>

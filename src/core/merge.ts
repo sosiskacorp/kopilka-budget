@@ -95,8 +95,8 @@ function mergeRecord<T extends { updatedAt: number; deviceId: string }>(
 }
 
 export function mergeDocuments(localRaw: BudgetDocument, remoteRaw: BudgetDocument): BudgetDocument {
-  const local = normalizeDocument(localRaw, localRaw.activeYear.deviceId);
-  const remote = normalizeDocument(remoteRaw, remoteRaw.activeYear.deviceId);
+  const local = normalizeDocument(localRaw, localRaw.activeYear?.deviceId ?? 'local');
+  const remote = normalizeDocument(remoteRaw, remoteRaw.activeYear?.deviceId ?? 'remote');
 
   const years: Record<string, YearPlan> = { ...local.years };
   for (const [yearKey, remotePlan] of Object.entries(remote.years)) {

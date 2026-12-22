@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import type { CardSummary } from '../../core/budgetEngine';
-import { formatRub, parseOptionalNumber } from '../../core/numbers';
+import { formatRub, parseSignedOptionalNumber } from '../../core/numbers';
 import { AdaptiveModal } from './AdaptiveModal';
 
 interface CardBalanceModalProps {
@@ -26,7 +26,7 @@ export const CardBalanceModal: React.FC<CardBalanceModalProps> = ({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    const parsed = parseOptionalNumber(value);
+    const parsed = parseSignedOptionalNumber(value);
     if (parsed === null) return;
     onSave(parsed);
     onClose();
@@ -75,7 +75,6 @@ export const CardBalanceModal: React.FC<CardBalanceModalProps> = ({
             type="number"
             inputMode="decimal"
             step="0.01"
-            min="0"
             placeholder="Например, 18500"
             value={value}
             onChange={(e) => setValue(e.target.value)}

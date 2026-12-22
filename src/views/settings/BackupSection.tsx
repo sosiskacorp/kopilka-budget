@@ -1,4 +1,4 @@
-import React, { useRef } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   Cloud,
   Copy,
@@ -9,11 +9,13 @@ import {
   Smartphone,
   Upload,
 } from 'lucide-react';
+import { ConfirmModal } from '../../components/modals/ConfirmModal';
 import { formatRub } from '../../core/numbers';
 import { buildQuickAddTemplateUrl } from '../../core/quickAddUrl';
 
 interface BackupSectionProps {
   currentBalance: number;
+  hasData?: boolean;
   onExportExcel: () => void;
   onImportExcelFile: (file: File) => void;
   onImportPdfClick: () => void;
@@ -26,6 +28,7 @@ interface BackupSectionProps {
 
 export const BackupSection: React.FC<BackupSectionProps> = ({
   currentBalance,
+  hasData = false,
   onExportExcel,
   onImportExcelFile,
   onImportPdfClick,
@@ -37,6 +40,7 @@ export const BackupSection: React.FC<BackupSectionProps> = ({
 }) => {
   const excelInputRef = useRef<HTMLInputElement>(null);
   const jsonInputRef = useRef<HTMLInputElement>(null);
+  const [confirmAction, setConfirmAction] = useState<'reset' | 'demo' | null>(null);
 
   return (
     <>
@@ -68,10 +72,18 @@ export const BackupSection: React.FC<BackupSectionProps> = ({
           >
             <Cloud size={15} /> Слить JSON-бэкап
           </button>
-          <button type="button" className="btn btn-ghost" onClick={onLoadDemo}>
+          <button
+            type="button"
+            className="btn btn-ghost"
+            onClick={() => (hasData ? setConfirmAction('demo') : onLoadDemo())}
+          >
             Загрузить демо-данные
           </button>
-          <button type="button" className="btn btn-danger" onClick={onResetAll}>
+          <button
+            type="button"
+            className="btn btn-danger"
+            onClick={() => setConfirmAction('reset')}
+          >
             Сбросить данные
           </button>
         </div>
@@ -133,6 +145,26 @@ export const BackupSection: React.FC<BackupSectionProps> = ({
           </div>
         </div>
       </div>
+
+      <ConfirmModal
+        open={confirmAction === 'reset'}
+        title="Сбросить все данные?"
+        description="Все траты, поступления, переводы в копилку, регулярные платежи и план будут очищены к пустому шаблону. При включённой синхронизации очистка также отправится на другие устройства."
+        confirmLabel="Сбросить всё"
+        danger
+        onConfirm={onResetAll}
+        onClose={() => setConfirmAction(null)}
+      />
+
+      <ConfirmModal
+        open={confirmAction === 'demo'}
+        title="Заменить данные на демо?"
+        description="Текущие локальные данные будут заменены демонстрационным набором. Если нужно сохранить текущие записи, сначала скачай JSON-бэкап."
+        confirmLabel="Загрузить демо"
+        danger
+        onConfirm={onLoadDemo}
+        onClose={() => setConfirmAction(null)}
+      />
     </>
   );
 };

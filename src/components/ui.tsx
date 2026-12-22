@@ -61,8 +61,8 @@ export const MonthSelect: React.FC<MonthSelectProps> = ({
 }) => (
   <select
     aria-label={ariaLabel}
-    className="input"
-    style={compact ? { width: 'auto', padding: '4px 10px', fontSize: 13 } : { width: 'auto' }}
+    className={`input${compact ? ' input-compact' : ''}`}
+    style={{ width: 'auto' }}
     value={value}
     onChange={(e) => onChange(Number(e.target.value))}
   >

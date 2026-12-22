@@ -129,7 +129,7 @@ const ROW_START_RE = /^(\d{2}\.\d{2}\.\d{4})\b(.*)$/;
 const AMOUNT_TOKEN_RE =
   /([+-]\s*(?:\d{1,3}(?: \d{3})+|\d+)(?:[.,]\d{2})?)(?:\s*(?:₽|RUB|USD|EUR|CNY|BYN|KZT|\$|€))?/gi;
 const BALANCE_RE =
-  /Сумма\s+доступного\s+остатка\s+на\s+(\d{2}\.\d{2}\.\d{4})\s*:?\s*([+-]?\s*(?:\d{1,3}(?: \d{3})+|\d+)[.,]\d{2})/i;
+  /Сумма\s+доступного\s+остатка\s+на\s+(\d{2}\.\d{2}\.\d{4})\s*:?\s*([+-]?\s*(?:\d{1,3}(?: \d{3})+|\d+)(?:[.,]\d{1,2})?)/i;
 const PERIOD_RE = /за\s+период\s+с\s+(\d{2}\.\d{2}\.\d{4})\s+по\s+(\d{2}\.\d{2}\.\d{4})/i;
 
 interface RawRowDraft {
@@ -229,7 +229,7 @@ function tryStartRow(line: string): RawRowDraft | null {
   let m: RegExpExecArray | null;
   while ((m = AMOUNT_TOKEN_RE.exec(rest)) !== null) {
     // Only accept amounts that appear near the beginning (column area) or first 2 amounts
-    if (amountMatches.length === 0 && m.index > 32) break;
+    if (amountMatches.length === 0 && m.index > 48) break;
     amountMatches.push(m);
     if (amountMatches.length >= 2) break;
   }
@@ -514,7 +514,8 @@ export function previewBankStatementImport(
       skippedKopilkaTotal = round2(skippedKopilkaTotal + tx.amount);
       if (options.importKopilkaAsSavings !== false) {
         const savId = `sav-${tx.id}`;
-        if (doc.savingsTransfers?.[savId]) {
+        const existingSav = doc.savingsTransfers?.[savId];
+        if (existingSav && !existingSav.deleted) {
           kopilkaDuplicatesCount++;
           duplicatesCount++;
         } else {
@@ -534,7 +535,9 @@ export function previewBankStatementImport(
     }
 
     const exists =
-      tx.direction === 'expense' ? Boolean(doc.expenses[tx.id]) : Boolean(doc.incomes?.[tx.id]);
+      tx.direction === 'expense'
+        ? Boolean(doc.expenses[tx.id] && !doc.expenses[tx.id].deleted)
+        : Boolean(doc.incomes?.[tx.id] && !doc.incomes[tx.id].deleted);
     if (exists) {
       duplicatesCount++;
       continue;

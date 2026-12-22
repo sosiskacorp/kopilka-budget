@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { CheckCircle2, ExternalLink, Lock, QrCode, RefreshCw, Unlink } from 'lucide-react';
+import { ConfirmModal } from '../../components/modals/ConfirmModal';
 import { SegmentedControl } from '../../components/ui';
 import type { SyncConfig } from '../../core/types';
 
@@ -32,6 +33,7 @@ export const SyncSection: React.FC<SyncSectionProps> = ({
   const [setupMode, setSetupMode] = useState<'first' | 'second'>('first');
   const [tokenInput, setTokenInput] = useState('');
   const [pairingInput, setPairingInput] = useState('');
+  const [confirmDisconnect, setConfirmDisconnect] = useState(false);
 
   const isConnected = syncConfig.provider !== 'none';
 
@@ -118,7 +120,11 @@ export const SyncSection: React.FC<SyncSectionProps> = ({
               <RefreshCw size={15} />
               {isSyncing ? 'Синхронизация...' : 'Синхронизировать'}
             </button>
-            <button type="button" className="btn btn-ghost" onClick={onDisconnect}>
+            <button
+              type="button"
+              className="btn btn-ghost"
+              onClick={() => setConfirmDisconnect(true)}
+            >
               <Unlink size={15} /> Отключить
             </button>
           </div>
@@ -207,6 +213,16 @@ export const SyncSection: React.FC<SyncSectionProps> = ({
           )}
         </div>
       )}
+
+      <ConfirmModal
+        open={confirmDisconnect}
+        title="Отключить синхронизацию?"
+        description="Локальные данные на этом устройстве сохранятся, но автообмен с зашифрованным GitHub Gist остановится, пока ты снова не подключишь устройство."
+        confirmLabel="Отключить"
+        danger
+        onConfirm={onDisconnect}
+        onClose={() => setConfirmDisconnect(false)}
+      />
     </div>
   );
 };

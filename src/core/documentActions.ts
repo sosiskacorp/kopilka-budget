@@ -1,5 +1,23 @@
-import { formatDateIso, getCurrentWeekIndex, getDaysInMonth } from './calendar';
-import { createEmptyMonth, createEmptyWeek, createYearPlan, ts } from './factories';
+import {
+  formatDateIso,
+  formatLocalTodayIso,
+  getCurrentWeekIndex,
+  getDaysInMonth,
+} from './calendar';
+import {
+  createEmptyMonth,
+  createEmptyWeek,
+  createTemplateDocument,
+  createYearPlan,
+  ts,
+} from './factories';
+
+function makeEntryId(prefix: string, now: number): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return `${prefix}-${crypto.randomUUID()}`;
+  }
+  return `${prefix}-${now}-${Math.random().toString(36).slice(2, 9)}`;
+}
 import type {
   BudgetDocument,
   CardBalanceAnchor,
@@ -69,7 +87,7 @@ export function addExpense(
   payload: AddExpensePayload,
   now = Date.now(),
 ): BudgetDocument {
-  const id = `exp-${now}-${Math.random().toString(36).slice(2, 7)}`;
+  const id = makeEntryId('exp', now);
   const entry: ExpenseEntry = {
     id,
     year: payload.year,
@@ -79,7 +97,7 @@ export function addExpense(
     subcategory: payload.subcategory,
     amount: payload.amount,
     title: payload.title,
-    date: payload.date ?? new Date(now).toISOString().slice(0, 10),
+    date: payload.date ?? formatLocalTodayIso(now),
     createdAt: now,
     updatedAt: now,
     deviceId,
@@ -98,12 +116,38 @@ export function deleteExpense(
 ): BudgetDocument {
   const existing = doc.expenses[expenseId];
   if (!existing) return doc;
+
+  // Unlink any recurring bill whose paidMonths points to this deleted expense
+  let nextBills = doc.recurringBills;
+  if (doc.recurringBills) {
+    let changedBills = false;
+    const copy: Record<string, RecurringBill> = { ...doc.recurringBills };
+    for (const [billId, bill] of Object.entries(doc.recurringBills)) {
+      const entries = Object.entries(bill.paidMonths);
+      if (entries.some(([, linkedId]) => linkedId === expenseId)) {
+        const nextPaidMonths: Record<string, string> = {};
+        for (const [ym, linkedId] of entries) {
+          if (linkedId !== expenseId) nextPaidMonths[ym] = linkedId;
+        }
+        copy[billId] = {
+          ...bill,
+          paidMonths: nextPaidMonths,
+          updatedAt: now,
+          deviceId,
+        };
+        changedBills = true;
+      }
+    }
+    if (changedBills) nextBills = copy;
+  }
+
   return {
     ...doc,
     expenses: {
       ...doc.expenses,
       [expenseId]: { ...existing, deleted: true, updatedAt: now, deviceId },
     },
+    ...(nextBills ? { recurringBills: nextBills } : {}),
   };
 }
 
@@ -113,7 +157,7 @@ export function addIncome(
   payload: AddIncomePayload,
   now = Date.now(),
 ): BudgetDocument {
-  const id = `inc-${now}-${Math.random().toString(36).slice(2, 7)}`;
+  const id = makeEntryId('inc', now);
   const entry: IncomeEntry = {
     id,
     year: payload.year,
@@ -122,7 +166,7 @@ export function addIncome(
     kind: payload.kind,
     amount: payload.amount,
     title: payload.title,
-    date: payload.date ?? new Date(now).toISOString().slice(0, 10),
+    date: payload.date ?? formatLocalTodayIso(now),
     forYear: payload.forYear,
     forMonthIndex: payload.forMonthIndex,
     includeInBudget: payload.includeInBudget,
@@ -160,7 +204,7 @@ export function addSavingsTransfer(
   payload: AddSavingsTransferPayload,
   now = Date.now(),
 ): BudgetDocument {
-  const id = `sav-${now}-${Math.random().toString(36).slice(2, 7)}`;
+  const id = makeEntryId('sav', now);
   const entry: SavingsTransferEntry = {
     id,
     year: payload.year,
@@ -169,7 +213,7 @@ export function addSavingsTransfer(
     direction: payload.direction,
     amount: payload.amount,
     title: payload.title,
-    date: payload.date ?? new Date(now).toISOString().slice(0, 10),
+    date: payload.date ?? formatLocalTodayIso(now),
     createdAt: now,
     updatedAt: now,
     deviceId,
@@ -207,7 +251,7 @@ export function setCardBalance(
   const anchor: CardBalanceAnchor = {
     balance,
     asOf: now,
-    date: new Date(now).toISOString().slice(0, 10),
+    date: formatLocalTodayIso(now),
   };
   return {
     ...doc,
@@ -602,6 +646,78 @@ export interface SaveRecurringBillPayload {
   subcategory?: ExpenseSubcategory;
 }
 
+export function resetDocumentToTemplate(
+  prevDoc: BudgetDocument,
+  deviceId: string,
+  year = new Date().getFullYear(),
+  now = Date.now(),
+): BudgetDocument {
+  const template = createTemplateDocument(deviceId, year);
+
+  const expenses: Record<string, ExpenseEntry> = {};
+  for (const [id, entry] of Object.entries(prevDoc.expenses)) {
+    expenses[id] = { ...entry, deleted: true, updatedAt: now, deviceId };
+  }
+
+  const incomes: Record<string, IncomeEntry> = {};
+  for (const [id, entry] of Object.entries(prevDoc.incomes ?? {})) {
+    incomes[id] = { ...entry, deleted: true, updatedAt: now, deviceId };
+  }
+
+  const savingsTransfers: Record<string, SavingsTransferEntry> = {};
+  for (const [id, entry] of Object.entries(prevDoc.savingsTransfers ?? {})) {
+    savingsTransfers[id] = { ...entry, deleted: true, updatedAt: now, deviceId };
+  }
+
+  const recurringBills: Record<string, RecurringBill> = {};
+  for (const [id, bill] of Object.entries(prevDoc.recurringBills ?? {})) {
+    recurringBills[id] = { ...bill, paidMonths: {}, deleted: true, updatedAt: now, deviceId };
+  }
+
+  const cushions: Record<string, CushionGoal> = {};
+  for (const [id, cushion] of Object.entries(prevDoc.cushions)) {
+    if (!template.cushions[id]) {
+      cushions[id] = { ...cushion, deleted: true, updatedAt: now, deviceId };
+    }
+  }
+  for (const [id, cushion] of Object.entries(template.cushions)) {
+    cushions[id] = { ...cushion, updatedAt: now, deviceId };
+  }
+
+  const years: Record<string, BudgetDocument['years'][string]> = {};
+  for (const key of Object.keys(prevDoc.years)) {
+    years[key] = createYearPlan(Number(key), deviceId, {
+      startingBalance: 0,
+      needsShare: 0.5,
+      wantsShare: 0.3,
+      kopilkaYieldApr: 0,
+      updatedAt: now,
+    });
+  }
+  const yearKey = String(year);
+  if (!years[yearKey]) {
+    years[yearKey] = createYearPlan(year, deviceId, {
+      startingBalance: 0,
+      needsShare: 0.5,
+      wantsShare: 0.3,
+      kopilkaYieldApr: 0,
+      updatedAt: now,
+    });
+  }
+
+  return {
+    schemaVersion: 1,
+    activeYear: ts(year, deviceId, now),
+    cushions,
+    years,
+    expenses,
+    incomes,
+    savingsTransfers,
+    recurringBills,
+    cardBalance: ts<CardBalanceAnchor | null>(null, deviceId, now),
+  };
+}
+
 export function saveRecurringBill(
   doc: BudgetDocument,
   deviceId: string,
@@ -609,7 +725,7 @@ export function saveRecurringBill(
   now = Date.now(),
 ): BudgetDocument {
   const bills = doc.recurringBills ?? {};
-  const id = payload.id ?? `bill-${now}-${Math.random().toString(36).slice(2, 6)}`;
+  const id = payload.id ?? makeEntryId('bill', now);
   const existing = bills[id];
   const dayOfMonth = Math.max(1, Math.min(31, Math.round(payload.dayOfMonth) || 1));
   const entry: RecurringBill = {

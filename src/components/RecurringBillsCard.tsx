@@ -189,7 +189,7 @@ export const RecurringBillsCard: React.FC<RecurringBillsCardProps> = ({
                 type="number"
                 inputMode="decimal"
                 step="0.01"
-                min="1"
+                min="0.01"
                 placeholder="Например, 650"
                 value={amount}
                 onChange={(e) => setAmount(e.target.value)}

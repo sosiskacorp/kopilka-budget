@@ -3,12 +3,34 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="theme-color" content="#0067C0" />
+    <meta name="description" content="Оффлайн-приложение для учёта бюджета 50/30/20, контроля недельных трат и Инвесткопилки с E2E-синхронизацией между iPhone (Apple HIG) и Windows 11 (Fluent 2)." />
+    <meta name="theme-color" content="#F2F2F7" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)" />
+    <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="Копилка" />
+    <meta property="og:title" content="Копилка 50/30/20 — Бюджет и Инвесткопилка" />
+    <meta property="og:description" content="Local-First PWA для личного бюджета 50/30/20 с импортом PDF Т-Банка, E2E-синхронизацией и нативным интерфейсом для iPhone и Windows." />
+    <meta property="og:type" content="website" />
     <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+    <link rel="icon" type="image/png" sizes="192x192" href="./pwa-192x192.png" />
     <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
+    <script>
+      (function () {
+        try {
+          var raw = localStorage.getItem('kopilka_kv_ui-prefs-v1');
+          var prefs = raw ? JSON.parse(raw) : { platform: 'auto', theme: 'system' };
+          var ua = navigator.userAgent || '';
+          var isApple = /iPhone|iPad|iPod|Macintosh/i.test(ua) && !/Windows/i.test(ua);
+          var platform = prefs.platform === 'auto' ? (isApple ? 'ios' : 'windows') : prefs.platform;
+          var prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+          var theme = prefs.theme === 'system' ? (prefersDark ? 'dark' : 'light') : prefs.theme;
+          document.documentElement.setAttribute('data-platform', platform);
+          document.documentElement.setAttribute('data-theme', theme);
+        } catch (e) {}
+      })();
+    </script>
     <title>Копилка 50/30/20 — Бюджет и Инвесткопилка</title>
   </head>
   <body>

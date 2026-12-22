@@ -91,4 +91,7 @@ export default defineConfig({
     globals: true,
     include: ['src/**/*.test.ts', 'src/**/*.test.tsx'],
   },
+  build: {
+    chunkSizeWarningLimit: 600,
+  },
 });

@@ -5,6 +5,8 @@ import {
   CheckCircle2,
   Coins,
   CreditCard,
+  Eye,
+  EyeOff,
   FileText,
   Plus,
   ShieldCheck,
@@ -44,6 +46,8 @@ interface OverviewViewProps {
   onOpenCardBalance: () => void;
   onOpenActualBalance: () => void;
   onSwitchToCurrentYearWeekly: (currentYear: number) => void;
+  privacyMode: boolean;
+  onTogglePrivacy: () => void;
   onSaveBill: (payload: SaveRecurringBillPayload) => void;
   onDeleteBill: (id: string) => void;
   onMarkBillPaid: (id: string) => void;
@@ -66,6 +70,8 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
   onOpenCardBalance,
   onOpenActualBalance,
   onSwitchToCurrentYearWeekly,
+  privacyMode,
+  onTogglePrivacy,
   onSaveBill,
   onDeleteBill,
   onMarkBillPaid,
@@ -210,6 +216,15 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
             <button type="button" className="btn btn-primary" onClick={onOpenCardBalance}>
               <CreditCard size={16} />
               {cardSummary.anchor ? 'Сверить карту' : 'Указать баланс карты'}
+            </button>
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              onClick={onTogglePrivacy}
+              aria-pressed={privacyMode}
+            >
+              {privacyMode ? <Eye size={14} /> : <EyeOff size={14} />}
+              <span>{privacyMode ? 'Показать суммы' : 'Скрыть суммы'}</span>
             </button>
             <button
               type="button"

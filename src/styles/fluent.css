@@ -2,6 +2,7 @@
    MICROSOFT FLUENT 2 DESIGN SYSTEM (Windows 11 Mica / Acrylic)
    ========================================================================== */
 [data-platform='windows'] {
+  color-scheme: light;
   --font-sans: 'Segoe UI Variable', 'Segoe UI', system-ui, -apple-system, sans-serif;
   --radius-card: 8px;
   --radius-control: 4px;
@@ -17,9 +18,10 @@
 
   --text-primary: #1f1f1f;
   --text-secondary: #5c5c5c;
-  --text-tertiary: #8a8a8a;
+  --text-tertiary: #666666;
 
   --accent: #0067c0;
+  --accent-text: #005096;
   --accent-hover: #005a9e;
   --accent-soft: rgba(0, 103, 192, 0.1);
   --accent-fg: #ffffff;
@@ -46,6 +48,7 @@
 }
 
 [data-platform='windows'][data-theme='dark'] {
+  color-scheme: dark;
   --bg-canvas: radial-gradient(circle at 12% 8%, #1a2433 0%, #202020 45%, #1c1f24 100%);
   --bg-surface: rgba(44, 44, 44, 0.86);
   --bg-surface-elevated: #2c2c2c;
@@ -55,9 +58,10 @@
 
   --text-primary: #ffffff;
   --text-secondary: #c2c2c2;
-  --text-tertiary: #8c8c8c;
+  --text-tertiary: #a6a6a6;
 
   --accent: #60cdff;
+  --accent-text: #7ad6ff;
   --accent-hover: #7ad6ff;
   --accent-soft: rgba(96, 205, 255, 0.14);
   --accent-fg: #001d35;
@@ -330,7 +334,7 @@
 [data-platform='windows'] .modal-panel {
   width: 100%;
   max-width: 480px;
-  max-height: 88vh;
+  max-height: 90dvh;
   overflow-y: auto;
   background: var(--bg-surface-elevated);
   border: 1px solid var(--border-subtle);
@@ -407,7 +411,7 @@
 }
 
 .cell-editor {
-  width: 92px;
+  width: 104px;
   text-align: right;
   padding: 4px 6px;
   border-radius: 4px;
